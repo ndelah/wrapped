@@ -3,6 +3,8 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { Card as CardT } from '../api'
 import { Clock, Flow, H, HoloDefs, HoloSurface, Rings, W } from '../art/Art'
+import { getDesign, type Design } from '../design'
+import { SolarisBack, SolarisFront } from './SolarisCard'
 import { wrap } from './text'
 
 const FONT = "Inter, 'Helvetica Neue', 'DejaVu Sans', Arial, sans-serif"
@@ -244,7 +246,8 @@ function FrontBody({ card, uid, anim }: { card: CardT; uid: string; anim?: boole
   }
 }
 
-export function CardFront({ card, bleed, anim }: { card: CardT; bleed?: boolean; anim?: boolean }) {
+export function CardFront({ card, bleed, anim, hires, design = getDesign() }: { card: CardT; bleed?: boolean; anim?: boolean; hires?: boolean; design?: Design }) {
+  if (design === 'solaris') return <SolarisFront card={card} bleed={bleed} anim={anim} hires={hires} />
   const p = card.art.palette
   const uid = `holo-${card.id}${anim ? '-a' : ''}`
   return (
@@ -262,7 +265,8 @@ export function CardFront({ card, bleed, anim }: { card: CardT; bleed?: boolean;
   )
 }
 
-export function CardBack({ card, bleed }: { card: CardT; bleed?: boolean }) {
+export function CardBack({ card, bleed, design = getDesign() }: { card: CardT; bleed?: boolean; design?: Design }) {
+  if (design === 'solaris') return <SolarisBack card={card} bleed={bleed} />
   const { art, back } = card
   const p = art.palette
   const accent = p.accents[art.accent % p.accents.length]

@@ -39,6 +39,10 @@ button.ghost:hover:not(:disabled) { border-color: #6a635a; }
 button.danger { background: #ff7a5c; border-color: #ff7a5c; }
 button.ghost.danger { background: transparent; color: #ff9a80; border-color: #5a2f25; }
 button.chip { background: var(--field); color: var(--soft); border-color: #2f2b27; padding: 6px 14px; font-weight: 500; }
+.segmented { display: inline-flex; border: 1px solid #3a3530; border-radius: 999px; padding: 3px; gap: 2px; }
+.segmented button { background: transparent; color: #b9b2a7; border: 0; padding: 6px 14px; font-weight: 500; }
+.segmented button.on { background: linear-gradient(100deg, #ff4a12, #ff9a1f 45%, #9a8cff); color: #120403; font-weight: 700; }
+.segmented button:first-child.on { background: #f4f1ea; }
 .row-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
 .row-actions.center { justify-content: center; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
