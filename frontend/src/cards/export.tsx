@@ -1,9 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { api, type Card } from '../api'
+import { getDesign } from '../design'
 import { CardBack, CardFront } from './Card'
+import { solarisRamp } from '../art/solaris'
+
+function storyColors(card: Card) {
+  if (getDesign() === 'solaris') return { bg: solarisRamp(card).stops[0], ink: '#fff6ea' }
+  return card.art.palette
+}
 
 export function svgMarkup(card: Card, face: 'front' | 'back', bleed = false): string {
-  const el = face === 'front' ? <CardFront card={card} bleed={bleed} /> : <CardBack card={card} bleed={bleed} />
+  const el = face === 'front' ? <CardFront card={card} bleed={bleed} hires /> : <CardBack card={card} bleed={bleed} />
   return renderToStaticMarkup(el)
 }
 
@@ -24,7 +31,7 @@ export async function storyPng(card: Card, face: 'front' | 'back' = 'front'): Pr
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d')!
-  const p = card.art.palette
+  const p = storyColors(card)
   ctx.fillStyle = p.bg
   ctx.fillRect(0, 0, W, H)
   const cardW = 900
