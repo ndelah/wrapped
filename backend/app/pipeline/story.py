@@ -229,7 +229,7 @@ def plan_cards(session: Session, settings: Settings) -> tuple[list[Plan], dict]:
     # 7. Longest streak on one thing
     streaky = sorted(ok, key=lambda t: (t.data.get("streak") or {}).get("days", 0), reverse=True)
     ls = pick(streaky)
-    if ls and ls.data.get("streak"):
+    if ls and (ls.data.get("streak") or {}).get("days", 0) >= 2:
         plans.append(Plan("longest_streak", thread_facts(ls) | ls.data["streak"], [ls.id], ls))
 
     # 8. Most-asked question

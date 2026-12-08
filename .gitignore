@@ -12,3 +12,4 @@ __pycache__/
 # Never commit real exports
 exports/
 *.zip
+!fixtures/*.zip

@@ -53,3 +53,15 @@ def test_nested_folder_and_errors():
         parse_export(_zip({"conversations.json": [{"foo": 1}]}))
     with pytest.raises(ImportFormatError):
         parse_export(io.BytesIO(b"not a zip"))
+
+
+def test_committed_minimal_fixtures_import():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "fixtures"
+    counts = {}
+    for name in ("claude-export-minimal.zip", "chatgpt-export-minimal.zip"):
+        source, convs = parse_export(str(root / name))
+        counts[source] = len(convs)
+        assert all(c.messages for c in convs)
+    assert counts == {"claude": 19, "chatgpt": 16}
