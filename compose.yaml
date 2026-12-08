@@ -1,0 +1,20 @@
+services:
+  wrapped:
+    build: .
+    image: wrapped:latest
+    ports:
+      - "127.0.0.1:8000:8000"   # local only; nothing is exposed to your network
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Reach Ollama running on the host machine.
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - wrapped-data:/data
+    restart: unless-stopped
+
+volumes:
+  wrapped-data:

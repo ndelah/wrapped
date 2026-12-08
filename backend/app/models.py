@@ -1,0 +1,161 @@
+"""Database tables. Raw tables are written at import; derived tables are rebuilt by each run.
+
+Mirrors the "Data model" section of the build plan.
+"""
+
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlmodel import JSON, Column, Field, SQLModel, UniqueConstraint
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+# --- Import -----------------------------------------------------------------
+
+
+class ImportBatch(SQLModel, table=True):
+    __tablename__ = "import_batch"
+    id: int | None = Field(default=None, primary_key=True)
+    source: str  # "claude" | "chatgpt"
+    file_name: str
+    imported_at: datetime = Field(default_factory=utcnow)
+    year: int | None = None
+
+
+class Conversation(SQLModel, table=True):
+    __tablename__ = "conversation"
+    __table_args__ = (UniqueConstraint("source", "external_id"),)
+    id: int | None = Field(default=None, primary_key=True)
+    source: str = Field(index=True)
+    external_id: str
+    title: str | None = None
+    started: datetime | None = Field(default=None, index=True)
+    ended: datetime | None = None
+    message_count: int = 0
+    batch_id: int | None = Field(default=None, foreign_key="import_batch.id")
+
+
+class Message(SQLModel, table=True):
+    __tablename__ = "message"
+    id: int | None = Field(default=None, primary_key=True)
+    conversation_id: int = Field(foreign_key="conversation.id", index=True)
+    role: str  # "user" | "assistant"
+    text: str
+    timestamp: datetime | None = Field(default=None, index=True)
+    position: int
+
+
+# --- Chunk and tag ------------------------------------------------------------
+
+
+class Chunk(SQLModel, table=True):
+    __tablename__ = "chunk"
+    id: int | None = Field(default=None, primary_key=True)
+    conversation_id: int = Field(foreign_key="conversation.id", index=True)
+    first_position: int
+    last_position: int
+    token_count: int
+    content_hash: str = Field(index=True)
+
+
+class Tag(SQLModel, table=True):
+    __tablename__ = "tag"
+    id: int | None = Field(default=None, primary_key=True)
+    chunk_id: int = Field(foreign_key="chunk.id", index=True)
+    kind: str  # topic | goal | struggle | skill | value | emotion
+    label: str
+    quote: str | None = None
+    sensitivity: str | None = None
+    confidence: float | None = None
+
+
+# --- Year model ---------------------------------------------------------------
+
+
+class Thread(SQLModel, table=True):
+    __tablename__ = "thread"
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    theme: str | None = None
+    first_seen: datetime | None = None
+    last_seen: datetime | None = None
+    status_guess: str | None = None  # done | in_motion | on_the_table | evolved
+    confidence: float | None = None
+    sensitivity: str | None = None
+
+
+class ThreadEvidence(SQLModel, table=True):
+    __tablename__ = "thread_evidence"
+    id: int | None = Field(default=None, primary_key=True)
+    thread_id: int = Field(foreign_key="thread.id", index=True)
+    tag_id: int = Field(foreign_key="tag.id")
+    conversation_id: int = Field(foreign_key="conversation.id")
+
+
+class Stat(SQLModel, table=True):
+    __tablename__ = "stat"
+    key: str = Field(primary_key=True)
+    value: Any = Field(default=None, sa_column=Column(JSON))
+
+
+# --- Story --------------------------------------------------------------------
+
+
+class Card(SQLModel, table=True):
+    __tablename__ = "card"
+    id: int | None = Field(default=None, primary_key=True)
+    year: int = Field(index=True)
+    number: int
+    type: str
+    art: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    back: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    hidden: bool = False
+    edited: bool = False
+
+
+# --- Cross-cutting ------------------------------------------------------------
+
+
+class Settings(SQLModel, table=True):
+    """Single row (id=1). API keys are never stored here."""
+
+    __tablename__ = "settings"
+    id: int = Field(default=1, primary_key=True)
+    model_tag: str
+    model_year: str
+    model_story: str
+    year_window: str = "calendar"  # "calendar" | "last_12_months"
+    year: int | None = None
+    sensitivity: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    tone: str = "positive"
+
+
+class Run(SQLModel, table=True):
+    __tablename__ = "run"
+    id: int | None = Field(default=None, primary_key=True)
+    stage: str
+    model: str | None = None
+    started: datetime = Field(default_factory=utcnow)
+    finished: datetime | None = None
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cost_estimate: float | None = None
+    status: str = "running"  # running | done | failed | cancelled
+
+
+SENSITIVE_CATEGORIES = [
+    "mental_health",
+    "physical_health",
+    "relationships_and_sex",
+    "family_conflict",
+    "grief_and_loss",
+    "money_and_debt",
+    "legal_issues",
+    "religion_and_politics",
+    "identity",
+    "substance_use",
+    "confidential_work",
+]
