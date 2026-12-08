@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -37,9 +37,31 @@ def reset_engine() -> None:
     _engine = None
 
 
+def _add_missing_columns(engine: Engine) -> None:
+    """Tiny forward-only migration: add columns that newer versions define on existing tables."""
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in SQLModel.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            existing = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in existing:
+                    continue
+                ddl = col.type.compile(engine.dialect)
+                default = ""
+                if col.default is not None and getattr(col.default, "is_scalar", False):
+                    v = col.default.arg
+                    default = f" DEFAULT {int(v) if isinstance(v, bool) else repr(v)}"
+                elif not col.nullable:
+                    default = " DEFAULT ''" if "CHAR" in ddl or "TEXT" in ddl else " DEFAULT 0"
+                conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}{default}'))
+
+
 def init_db() -> None:
     engine = get_engine()
     SQLModel.metadata.create_all(engine)
+    _add_missing_columns(engine)
     with Session(engine) as session:
         if session.exec(select(Settings)).first() is None:
             cfg = get_config()
