@@ -10,6 +10,7 @@ export function SetView({ year, onReveal }: { year: number; onReveal: () => void
   const [open, setOpen] = useState<Card | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [hover, setHover] = useState<number | null>(null)
 
   useEffect(() => {
     api.set(year).then(setCards).catch((e: Error) => setError(e.message))
@@ -68,8 +69,14 @@ export function SetView({ year, onReveal }: { year: number; onReveal: () => void
 
       <div className="cardgrid">
         {cards.map((c) => (
-          <button key={c.id} className={`thumb ${c.hidden ? 'is-hidden' : ''}`} onClick={() => setOpen(c)}>
-            <CardFront card={c} />
+          <button
+            key={c.id}
+            className={`thumb ${c.hidden ? 'is-hidden' : ''}`}
+            onClick={() => setOpen(c)}
+            onMouseEnter={() => setHover(c.id)}
+            onMouseLeave={() => setHover((h) => (h === c.id ? null : h))}
+          >
+            <CardFront key={hover === c.id ? 'a' : 's'} card={c} anim={hover === c.id} />
             {c.hidden && <span className="badge">Hidden</span>}
             {c.edited && !c.hidden && <span className="badge">Edited</span>}
           </button>
@@ -107,7 +114,7 @@ function Detail({ card, onClose, onChange }: { card: Card; onClose: () => void; 
           </button>
         </div>
         <div className="faces">
-          <CardFront card={card} />
+          <CardFront card={card} anim />
           <CardBack card={card} />
         </div>
         {error && <p className="error">{error}</p>}
