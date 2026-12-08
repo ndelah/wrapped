@@ -23,9 +23,7 @@ def _kept_branch(mapping: dict[str, Any], current: str | None) -> list[dict[str,
         leaves = [n for n in mapping.values() if not n.get("children")]
         if not leaves:
             return []
-        current = max(
-            leaves, key=lambda n: ((n.get("message") or {}).get("create_time") or 0)
-        )["id"]
+        current = max(leaves, key=lambda n: (n.get("message") or {}).get("create_time") or 0)["id"]
     chain: list[dict[str, Any]] = []
     seen: set[str] = set()
     node_id: str | None = current

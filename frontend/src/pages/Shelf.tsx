@@ -1,0 +1,39 @@
+import { useEffect, useState } from 'react'
+import { api, type ShelfEntry } from '../api'
+import { CardFront } from '../cards/Card'
+
+export function Shelf({ onOpen, onSetup }: { onOpen: (year: number) => void; onSetup: () => void }) {
+  const [sets, setSets] = useState<ShelfEntry[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api.shelf().then(setSets).catch((e: Error) => setError(e.message))
+  }, [])
+
+  return (
+    <main className="page wide">
+      <header className="pagehead">
+        <p className="eyebrow">Shelf</p>
+        <h1>Your sets</h1>
+        <p className="lede">One set per year. They collect over time.</p>
+      </header>
+      {error && <p className="error">{error}</p>}
+      {sets && sets.length === 0 && (
+        <div className="empty">
+          <p>No sets yet.</p>
+          <button onClick={onSetup}>Make your first set</button>
+        </div>
+      )}
+      <div className="shelf">
+        {sets?.map((s) => (
+          <button key={s.year} className="shelf-item" onClick={() => onOpen(s.year)}>
+            {s.cover ? <CardFront card={s.cover} /> : <div className="placeholder">{s.year}</div>}
+            <span>
+              <b>{s.year}</b> · {s.cards} cards
+            </span>
+          </button>
+        ))}
+      </div>
+    </main>
+  )
+}

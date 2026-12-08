@@ -86,7 +86,7 @@ class ModelOutputError(RuntimeError):
 
 def extract_json(text: str) -> Any:
     text = text.strip()
-    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
     if fence:
         text = fence.group(1).strip()
     try:

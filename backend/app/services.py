@@ -169,9 +169,7 @@ def compute_stats(session: Session) -> dict:
     conv_ids = [c.id for c in convs]
     msgs = (
         session.exec(
-            select(Message)
-            .where(Message.conversation_id.in_(conv_ids))
-            .order_by(Message.timestamp)
+            select(Message).where(Message.conversation_id.in_(conv_ids)).order_by(Message.timestamp)
         ).all()
         if conv_ids
         else []

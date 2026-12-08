@@ -367,7 +367,10 @@ def to_chatgpt(convs: list[dict], seed: int = 7) -> list[dict]:
                 content = {
                     "content_type": "multimodal_text",
                     "parts": [
-                        {"content_type": "image_asset_pointer", "asset_pointer": "file-service://x"},
+                        {
+                            "content_type": "image_asset_pointer",
+                            "asset_pointer": "file-service://x",
+                        },
                         text,
                     ],
                 }
@@ -396,7 +399,10 @@ def to_chatgpt(convs: list[dict], seed: int = 7) -> list[dict]:
                         "id": alt,
                         "author": {"role": "user", "name": None, "metadata": {}},
                         "create_time": ts.timestamp() - 30,
-                        "content": {"content_type": "text", "parts": ["(draft, discarded) " + text]},
+                        "content": {
+                            "content_type": "text",
+                            "parts": ["(draft, discarded) " + text],
+                        },
                         "metadata": {},
                     },
                     "parent": parent,

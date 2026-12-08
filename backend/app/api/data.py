@@ -41,8 +41,10 @@ def upload(session: SessionDep, files: Annotated[list[UploadFile], File()]) -> d
 def list_imports(session: SessionDep) -> dict:
     batches = session.exec(select(ImportBatch).order_by(ImportBatch.id.desc())).all()
     settings = get_settings(session)
-    return {"imports": [b.model_dump() for b in batches],
-            "years": years_available(session, settings)}
+    return {
+        "imports": [b.model_dump() for b in batches],
+        "years": years_available(session, settings),
+    }
 
 
 @router.post("/demo")

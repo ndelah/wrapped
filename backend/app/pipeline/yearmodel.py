@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
@@ -39,8 +40,12 @@ def _gaps(days: list[date]) -> dict | None:
     """Longest pause between active days, and whether activity resumed after it."""
     if len(days) < 2:
         return None
-    best = max(zip(days, days[1:], strict=False), key=lambda p: (p[1] - p[0]).days)
-    return {"days": (best[1] - best[0]).days, "from": best[0].isoformat(), "to": best[1].isoformat()}
+    best = max(itertools.pairwise(days), key=lambda p: (p[1] - p[0]).days)
+    return {
+        "days": (best[1] - best[0]).days,
+        "from": best[0].isoformat(),
+        "to": best[1].isoformat(),
+    }
 
 
 def thread_sensitivity(tags: list[Tag]) -> str:
@@ -163,8 +168,11 @@ async def run(
         months = [0] * 12
         for d in days:
             months[d.month - 1] += 1
-        status = j.get("status") if j.get("status") in {
-            "done", "in_motion", "on_the_table", "evolved"} else "in_motion"
+        status = (
+            j.get("status")
+            if j.get("status") in {"done", "in_motion", "on_the_table", "evolved"}
+            else "in_motion"
+        )
         try:
             conf = max(0.0, min(1.0, float(j.get("confidence", 0.5))))
         except (TypeError, ValueError):

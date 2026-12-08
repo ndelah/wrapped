@@ -60,8 +60,9 @@ def build_pdf(cards: list[dict]) -> bytes:
     writer = PdfWriter()
     for card in cards:
         for face in ("front", "back"):
-            pdf = cairosvg.svg2pdf(bytestring=page_svg(card[face], card.get("large")).encode(),
-                                   dpi=300)
+            pdf = cairosvg.svg2pdf(
+                bytestring=page_svg(card[face], card.get("large")).encode(), dpi=300
+            )
             for page in PdfReader(io.BytesIO(pdf)).pages:
                 writer.add_page(page)
     out = io.BytesIO()

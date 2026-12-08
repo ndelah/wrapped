@@ -53,14 +53,16 @@ def plan_chunks(session: Session) -> list[PlannedChunk]:
         msgs = session.exec(
             select(Message).where(Message.conversation_id == conv.id).order_by(Message.position)
         ).all()
-        msgs = [m for m in msgs if m.timestamp is None or w.contains(m.timestamp.replace(tzinfo=UTC))]
+        msgs = [
+            m for m in msgs if m.timestamp is None or w.contains(m.timestamp.replace(tzinfo=UTC))
+        ]
         if not any(m.role == "user" for m in msgs):
             continue
         day = conv.started.date().isoformat() if conv.started else "unknown date"
         header = f"[{day}] {conv.title or 'Untitled'}\n"
         buf: list[str] = []
         size = 0
-        first = msgs[0].position
+        first = prev = msgs[0].position
         for m in msgs:
             text = " ".join(m.text.split())
             if m.role == "assistant":

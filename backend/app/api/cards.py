@@ -26,8 +26,14 @@ def shelf(session: SessionDep) -> list[dict]:
     out = []
     for year, count, created in sorted(rows, reverse=True):
         cover = session.exec(select(Card).where(Card.year == year, Card.type == "cover")).first()
-        out.append({"year": year, "cards": count, "created": created,
-                    "cover": cover.model_dump() if cover else None})
+        out.append(
+            {
+                "year": year,
+                "cards": count,
+                "created": created,
+                "cover": cover.model_dump() if cover else None,
+            }
+        )
     return out
 
 
@@ -103,21 +109,40 @@ def sources(card_id: int, session: SessionDep) -> dict[str, Any]:
         ).all()
         convs: dict[int, dict] = {}
         for c, tag in rows:
-            entry = convs.setdefault(c.id, {
-                "id": c.id, "source": c.source, "title": c.title,
-                "date": c.started.replace(tzinfo=UTC).astimezone(tz).date().isoformat()
-                if c.started else None,
-                "quotes": [],
-            })
+            entry = convs.setdefault(
+                c.id,
+                {
+                    "id": c.id,
+                    "source": c.source,
+                    "title": c.title,
+                    "date": c.started.replace(tzinfo=UTC).astimezone(tz).date().isoformat()
+                    if c.started
+                    else None,
+                    "quotes": [],
+                },
+            )
             if tag.quote and tag.quote not in entry["quotes"] and len(entry["quotes"]) < 3:
                 entry["quotes"].append(tag.quote)
-        out.append({
-            "thread": {k: getattr(t, k) for k in (
-                "id", "name", "status_guess", "confidence", "summary", "before", "after",
-                "active_days", "sensitivity")},
-            "conversations": list(convs.values())[:40],
-            "conversation_count": len(convs),
-        })
+        out.append(
+            {
+                "thread": {
+                    k: getattr(t, k)
+                    for k in (
+                        "id",
+                        "name",
+                        "status_guess",
+                        "confidence",
+                        "summary",
+                        "before",
+                        "after",
+                        "active_days",
+                        "sensitivity",
+                    )
+                },
+                "conversations": list(convs.values())[:40],
+                "conversation_count": len(convs),
+            }
+        )
     return {"card": card.id, "threads": out}
 
 

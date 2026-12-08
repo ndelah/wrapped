@@ -33,7 +33,7 @@ def start(from_stage: str = "tag") -> None:
         raise RuntimeError("A run is already in progress.")
     if from_stage not in STAGES:
         raise ValueError(f"Unknown stage {from_stage!r}.")
-    _task = asyncio.create_task(_run(STAGES[STAGES.index(from_stage):]))
+    _task = asyncio.create_task(_run(STAGES[STAGES.index(from_stage) :]))
 
 
 def cancel() -> bool:
@@ -56,7 +56,9 @@ async def _run(stages: list[str]) -> None:
             usage = llm.Usage()
             last_write = 0.0
 
-            async def progress(done: int, total: int, run: Run = run) -> None:
+            async def progress(
+                done: int, total: int, run: Run = run, usage: llm.Usage = usage
+            ) -> None:
                 nonlocal last_write
                 run.done, run.total = done, total
                 now = asyncio.get_running_loop().time()
@@ -76,7 +78,7 @@ async def _run(stages: list[str]) -> None:
                 run.status = "cancelled"
                 _finish(session, run, usage)
                 raise
-            except Exception as exc:  # noqa: BLE001 - shown to the person in the UI
+            except Exception as exc:
                 log.exception("stage %s failed", stage)
                 session.rollback()
                 run.status = "failed"
@@ -127,8 +129,11 @@ def estimate(session: Session) -> dict:
     tag_out = TAG_OUT * len(new)
     stages = {
         "tag": (settings.model_tag, tag_in, tag_out),
-        "year": (settings.model_year, THREADS_GUESS * THREAD_IN + 4000,
-                 THREADS_GUESS * THREAD_OUT + 2000),
+        "year": (
+            settings.model_year,
+            THREADS_GUESS * THREAD_IN + 4000,
+            THREADS_GUESS * THREAD_OUT + 2000,
+        ),
         "story": (settings.model_story, CARDS * CARD_IN, CARDS * CARD_OUT),
         "check": (settings.model_tag, CARDS * CHECK_IN, CARDS * CHECK_OUT),
     }
@@ -141,8 +146,9 @@ def estimate(session: Session) -> dict:
             total = None
         elif total is not None:
             total += cost
-        rows.append({"stage": name, "model": model, "tokens_in": tin, "tokens_out": tout,
-                     "cost": cost})
+        rows.append(
+            {"stage": name, "model": model, "tokens_in": tin, "tokens_out": tout, "cost": cost}
+        )
     return {
         "window": stats["window"],
         "conversations": stats["conversations"],

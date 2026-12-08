@@ -20,6 +20,10 @@ RUN uv sync --frozen --no-dev
 
 # --- Runtime --------------------------------------------------------------------
 FROM python:3.13-slim
+# Cairo renders the print PDF; the fonts keep card text consistent between screen and print.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libcairo2 fonts-inter fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 1000 wrapped && mkdir -p /data && chown wrapped /data
 WORKDIR /app
 COPY --from=api /app /app
