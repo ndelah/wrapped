@@ -1,0 +1,120 @@
+import time
+
+
+def _upload(client, exports):
+    files = [("files", (p.name, p.read_bytes(), "application/zip")) for p in exports]
+    r = client.post("/api/imports", files=files)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _wait(client, timeout=60):
+    end = time.time() + timeout
+    while time.time() < end:
+        s = client.get("/api/pipeline/status").json()
+        if not s["running"]:
+            return s
+        time.sleep(0.2)
+    raise AssertionError("pipeline did not finish")
+
+
+def test_import_is_idempotent_and_stats(client, exports):
+    client.patch("/api/settings", json={"year": 2026, "timezone": "Europe/Brussels"})
+    first = _upload(client, exports)
+    stats = first["stats"]
+    assert stats["window"]["label"] == 2026
+    assert stats["conversations"] > 100
+    assert stats["chronotype"] == "night_owl"
+    assert stats["longest_streak"]["days"] >= 1
+    assert sum(stats["months"]) == stats["active_days"]
+    again = _upload(client, exports)
+    assert all(b["new_conversations"] == 0 for b in again["imports"])
+    assert again["stats"]["conversations"] == stats["conversations"]
+
+
+def test_full_pipeline_with_demo_model(client, exports):
+    client.patch("/api/settings", json={"year": 2026, "timezone": "Europe/Brussels",
+                                        "model_tag": "demo/x", "model_year": "demo/x",
+                                        "model_story": "demo/x"})
+    _upload(client, exports)
+    est = client.post("/api/pipeline/estimate").json()
+    assert est["chunks"] > 0 and est["total_cost"] == 0
+
+    assert client.post("/api/pipeline/run", json={}).status_code == 200
+    s = _wait(client)
+    stages = {r["stage"]: r for r in s["runs"]}
+    assert all(stages[k]["status"] == "done" for k in ("tag", "year", "story")), s
+
+    threads = client.get("/api/threads").json()
+    names = {t["name"].lower() for t in threads}
+    assert "learning rust" in names
+    burnout = next(t for t in threads if t["name"].lower() == "rest and balance")
+    assert burnout["sensitivity"] == "mental_health" and burnout["named"] is False
+
+    cards = client.get("/api/sets/2026").json()
+    types = [c["type"] for c in cards]
+    assert types[-2:] == ["cover", "letter"]
+    assert "rhythm" in types and "top5" in types and "goals_board" in types
+    assert "hard_stretch" not in types  # mental health is off by default
+    numbered = [c for c in cards if c["number"]]
+    assert numbered[0]["back"]["label"].startswith(f"01/{len(numbered):02d}")
+    # Off-category themes never appear by name on any card.
+    blob = str([c["back"] for c in cards]).lower()
+    assert "rest and balance" not in blob and "career growth" not in blob
+    # ...but they still shape the cover art, unnamed.
+    cover = next(c for c in cards if c["type"] == "cover")
+    assert any(f["name"] is None for f in cover["art"]["forms"])
+
+    # Re-running the tag stage hits the cache.
+    client.post("/api/pipeline/run", json={})
+    s = _wait(client)
+    tag_run = next(r for r in s["runs"] if r["stage"] == "tag")
+    assert "cached" in tag_run["message"]
+
+    # Edit, hide, sources, reset.
+    card = cards[0]
+    r = client.patch(f"/api/cards/{card['id']}", json={"line": "Edited", "hidden": True}).json()
+    assert r["back"]["line"] == "Edited" and r["hidden"] and r["edited"]
+    src = client.get(f"/api/cards/{card['id']}/sources").json()
+    assert src["threads"] and src["threads"][0]["conversations"]
+    r = client.post(f"/api/cards/{card['id']}/reset").json()
+    assert not r["hidden"] and r["back"]["line"] != "Edited"
+
+    shelf = client.get("/api/sets").json()
+    assert shelf[0]["year"] == 2026 and shelf[0]["cover"]
+
+
+def test_sensitive_toggle_adds_hard_stretch(client, exports):
+    client.patch("/api/settings", json={"year": 2026, "model_tag": "demo/x",
+                                        "model_year": "demo/x", "model_story": "demo/x",
+                                        "sensitivity": {"mental_health": True}})
+    _upload(client, exports)
+    client.post("/api/pipeline/run", json={})
+    _wait(client)
+    types = [c["type"] for c in client.get("/api/sets/2026").json()]
+    assert "hard_stretch" in types
+
+
+def test_demo_endpoint_and_wipe(client):
+    r = client.post("/api/demo").json()
+    assert r["stats"]["conversations"] > 0
+    assert client.get("/api/settings").json()["model_story"].startswith("demo/")
+    client.delete("/api/data")
+    assert client.get("/api/health").json()["conversations"] == 0
+
+
+def test_pdf_export(client):
+    face = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 690 940">'
+            '<rect x="-30" y="-30" width="690" height="940" fill="#123"/>'
+            '<text x="40" y="100" font-size="60" fill="#fff">Hi</text></svg>')
+    r = client.post("/api/export/pdf", json={"year": 2026, "cards": [
+        {"number": 1, "front": face, "back": face},
+        {"number": 0, "front": face, "back": face, "large": True}]})
+    assert r.status_code == 200
+    assert r.content[:4] == b"%PDF"
+    from pypdf import PdfReader
+    import io
+    pages = PdfReader(io.BytesIO(r.content)).pages
+    assert len(pages) == 4
+    w_mm = float(pages[0].mediabox.width) / 72 * 25.4
+    assert abs(w_mm - (63 + 2 * 3 + 2 * 9)) < 0.5

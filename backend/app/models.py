@@ -23,6 +23,8 @@ class ImportBatch(SQLModel, table=True):
     file_name: str
     imported_at: datetime = Field(default_factory=utcnow)
     year: int | None = None
+    conversations: int = 0
+    new_conversations: int = 0
 
 
 class Conversation(SQLModel, table=True):
@@ -70,6 +72,16 @@ class Tag(SQLModel, table=True):
     quote: str | None = None
     sensitivity: str | None = None
     confidence: float | None = None
+    theme: str | None = Field(default=None, index=True)
+
+
+class TagCache(SQLModel, table=True):
+    """Tagging results per chunk text and model, so re-runs never pay twice for the same chunk."""
+
+    __tablename__ = "tag_cache"
+    content_hash: str = Field(primary_key=True)
+    model: str = Field(primary_key=True)
+    items: list = Field(default_factory=list, sa_column=Column(JSON))
 
 
 # --- Year model ---------------------------------------------------------------
@@ -85,6 +97,12 @@ class Thread(SQLModel, table=True):
     status_guess: str | None = None  # done | in_motion | on_the_table | evolved
     confidence: float | None = None
     sensitivity: str | None = None
+    kind: str | None = None  # goal | skill | interest
+    summary: str | None = None
+    before: str | None = None
+    after: str | None = None
+    active_days: int = 0
+    data: dict = Field(default_factory=dict, sa_column=Column(JSON))  # per-month, streaks, gaps
 
 
 class ThreadEvidence(SQLModel, table=True):
@@ -109,11 +127,16 @@ class Card(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     year: int = Field(index=True)
     number: int
+    position: int = 0  # viewing order in the reveal
     type: str
     art: dict = Field(default_factory=dict, sa_column=Column(JSON))
     back: dict = Field(default_factory=dict, sa_column=Column(JSON))
     hidden: bool = False
     edited: bool = False
+    original: dict = Field(default_factory=dict, sa_column=Column(JSON))  # back as generated
+    sources: list = Field(default_factory=list, sa_column=Column(JSON))  # thread ids
+    hidden_claims: list = Field(default_factory=list, sa_column=Column(JSON))
+    created: datetime = Field(default_factory=utcnow)
 
 
 # --- Cross-cutting ------------------------------------------------------------
@@ -131,6 +154,7 @@ class Settings(SQLModel, table=True):
     year: int | None = None
     sensitivity: dict = Field(default_factory=dict, sa_column=Column(JSON))
     tone: str = "positive"
+    timezone: str | None = None  # IANA name; the UI fills it from the browser on first load
 
 
 class Run(SQLModel, table=True):
@@ -143,7 +167,11 @@ class Run(SQLModel, table=True):
     tokens_in: int = 0
     tokens_out: int = 0
     cost_estimate: float | None = None
+    cost: float | None = None
     status: str = "running"  # running | done | failed | cancelled
+    done: int = 0
+    total: int = 0
+    message: str | None = None
 
 
 SENSITIVE_CATEGORIES = [

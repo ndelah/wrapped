@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
-from app.api import system
+from app.api import cards, data, system
 from app.config import get_config
 from app.db import init_db
 
@@ -20,6 +20,8 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="Wrapped", version=__version__, lifespan=lifespan)
     app.include_router(system.router)
+    app.include_router(data.router)
+    app.include_router(cards.router)
 
     static_dir = get_config().static_dir
     if static_dir and Path(static_dir).is_dir():

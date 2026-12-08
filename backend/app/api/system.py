@@ -39,6 +39,7 @@ class SettingsUpdate(BaseModel):
     year_window: str | None = None
     year: int | None = None
     sensitivity: dict[str, bool] | None = None
+    timezone: str | None = None
 
 
 @router.get("/settings")
@@ -52,6 +53,13 @@ def update_settings(update: SettingsUpdate, session: SessionDep) -> Settings:
     data = update.model_dump(exclude_unset=True)
     if "year_window" in data and data["year_window"] not in ("calendar", "last_12_months"):
         raise HTTPException(422, "year_window must be 'calendar' or 'last_12_months'")
+    if "timezone" in data:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            ZoneInfo(data["timezone"])
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise HTTPException(422, "unknown timezone") from exc
     if "sensitivity" in data:
         unknown = set(data["sensitivity"]) - set(SENSITIVE_CATEGORIES)
         if unknown:
