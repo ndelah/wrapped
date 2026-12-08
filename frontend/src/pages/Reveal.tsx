@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { api, type Card } from '../api'
 import { Flow } from '../art/Art'
 import { CardBack, CardFront } from '../cards/Card'
@@ -46,6 +46,11 @@ export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
 
   return (
     <div className="reveal" style={{ background: bg }}>
+      <div className="ambient" aria-hidden>
+        {(card ?? cover ?? cards[0])?.art.palette.accents.slice(0, 3).map((c, k) => (
+          <span key={`${card?.id ?? 'x'}-${k}`} style={{ background: c, animationDelay: `${-k * 7}s` }} />
+        ))}
+      </div>
       <div className="segments">
         {cards.map((c, k) => (
           <span key={c.id} className={k < i ? 'seen' : k === i ? 'now' : ''} />
@@ -60,10 +65,10 @@ export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
           <motion.div key="intro" className="reveal-intro" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.08 }} onClick={() => go(1)}>
             {cover && (
               <svg viewBox="0 0 630 880" className="intro-art" preserveAspectRatio="xMidYMid slice">
-                <Flow art={cover.art} />
+                <Flow art={cover.art} anim unfold={3.2} />
               </svg>
             )}
-            <div className="intro-text">
+            <div className="intro-text" style={cover ? ({ color: cover.art.palette.ink, '--halo': cover.art.palette.bg } as React.CSSProperties) : undefined}>
               <p className="eyebrow">Your year in AI conversations</p>
               <h1>{year}</h1>
               <p>{n} cards. Tap to open the pack.</p>
@@ -82,7 +87,7 @@ export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
           >
             <div className={`flip ${flipped ? 'flipped' : ''} ${card.type === 'archetype' ? 'holo' : ''}`} onClick={() => setFlipped((f) => !f)}>
               <div className="face front">
-                <CardFront card={card} />
+                <CardFront card={card} anim />
               </div>
               <div className="face back">
                 <CardBack card={card} />

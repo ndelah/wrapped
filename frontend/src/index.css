@@ -100,6 +100,14 @@ button.chip { background: var(--field); color: var(--soft); border-color: #2f2b2
 .empty { text-align: center; padding: 60px 0; color: var(--soft); }
 
 /* Reveal */
+.ambient { position: absolute; inset: -20%; pointer-events: none; }
+.ambient span { position: absolute; width: 55vmax; height: 55vmax; border-radius: 50%; filter: blur(90px); opacity: 0.22; animation: ambient 21s ease-in-out infinite alternate, ambient-in 1.2s ease-out both; }
+.ambient span:nth-child(1) { left: 0; top: 0; }
+.ambient span:nth-child(2) { right: 0; top: 20%; }
+.ambient span:nth-child(3) { left: 25%; bottom: 0; }
+@keyframes ambient { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(8vmax, -6vmax) scale(1.15); } 100% { transform: translate(-6vmax, 5vmax) scale(0.9); } }
+@keyframes ambient-in { from { opacity: 0; } to { opacity: 0.22; } }
+@media (prefers-reduced-motion: reduce) { .ambient span { animation: none; } }
 .reveal { position: fixed; inset: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; transition: background 0.6s; color: #f4f1ea; }
 .segments { position: absolute; top: 14px; left: 14px; right: 60px; display: flex; gap: 4px; z-index: 3; }
 .segments span { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,0.25); }
@@ -108,7 +116,8 @@ button.chip { background: var(--field); color: var(--soft); border-color: #2f2b2
 .reveal-close { position: absolute; top: 4px; right: 12px; z-index: 4; background: none; border: 0; color: #fff; font-size: 30px; padding: 4px 10px; }
 .reveal-intro { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .intro-art { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.85; }
-.intro-text { position: relative; text-align: center; padding: 30px; background: radial-gradient(closest-side, rgba(0,0,0,0.55), transparent); }
+.intro-text { position: relative; text-align: center; padding: 60px 80px; background: radial-gradient(closest-side, var(--halo, rgba(0,0,0,0.55)) 35%, transparent); animation: a-rise 1s cubic-bezier(0.2,0.9,0.3,1) 0.8s both; }
+.intro-text .eyebrow { color: inherit; opacity: 0.7; }
 .intro-text h1 { font-size: clamp(90px, 18vw, 200px); margin: 6px 0; letter-spacing: -0.05em; }
 .intro-text h1.small-h1 { font-size: clamp(48px, 8vw, 90px); }
 .reveal-stage { display: flex; flex-direction: column; align-items: center; gap: 14px; z-index: 2; }

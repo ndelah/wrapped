@@ -1,0 +1,163 @@
+/* Card art animations. Only applied when a card is rendered with `anim`; exports stay still. */
+
+/* Lines draw themselves in. Shapes use pathLength="1", so a dash of 1 covers the whole line. */
+.a-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation-name: a-draw;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.2, 1);
+  animation-fill-mode: both;
+}
+@keyframes a-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* Each ring sways a few degrees and swells slightly, like something alive. */
+.a-breathe {
+  animation: a-breathe 9s ease-in-out infinite alternate;
+}
+@keyframes a-breathe {
+  from { transform: rotate(-4deg) scale(0.985); }
+  to { transform: rotate(4deg) scale(1.015); }
+}
+
+/* A glint of light that runs around the busiest rings. */
+.a-spark {
+  stroke-dasharray: 0.035 0.965;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  animation: a-spark 6s linear infinite;
+}
+@keyframes a-spark {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  10% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+/* Soft colour bloom behind the art once it has drawn. */
+.a-glow {
+  opacity: 0;
+  filter: blur(60px);
+  animation: a-glow-in 1.6s ease-out both, a-glow-pulse 5s ease-in-out 1.6s infinite alternate;
+}
+@keyframes a-glow-in {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 0.16; transform: scale(1); }
+}
+@keyframes a-glow-pulse {
+  from { opacity: 0.16; transform: scale(1); }
+  to { opacity: 0.26; transform: scale(1.06); }
+}
+
+/* Bursts pop like fireworks, then keep twinkling. */
+.a-burst {
+  animation: a-pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes a-pop {
+  from { transform: scale(0); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.a-twinkle {
+  animation: a-twinkle 2.4s ease-in-out infinite;
+}
+@keyframes a-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  50% { transform: scale(0.82) rotate(12deg); opacity: 0.65; }
+}
+.a-core {
+  animation: a-core 2.4s ease-in-out infinite;
+}
+@keyframes a-core {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.8); }
+}
+
+/* Light travelling along the flow field, after the year has unfolded. */
+.a-flowlight {
+  stroke-dasharray: 0.08 0.92;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  animation-name: a-fade-in, a-flow;
+  animation-timing-function: ease-out, linear;
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: forwards, none;
+}
+@keyframes a-fade-in {
+  to { opacity: 0.9; }
+}
+@keyframes a-flow {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* Rhythm clock: a hand sweeps the day, then the peak hour pulses. */
+.a-hand {
+  opacity: 0;
+  animation: a-hand 1.4s cubic-bezier(0.5, 0, 0.3, 1) both;
+}
+@keyframes a-hand {
+  0% { transform: rotate(0deg); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: rotate(360deg); opacity: 0; }
+}
+.a-peak {
+  opacity: 0;
+  animation: a-fade-in 0.4s ease-out both, a-beat 1.6s ease-in-out infinite;
+}
+@keyframes a-beat {
+  0%, 100% { transform: scale(1); }
+  15% { transform: scale(1.06); }
+  30% { transform: scale(0.99); }
+}
+
+/* Holo: the colour field turns slowly and a sheen glides across it. */
+.a-holo {
+  animation: a-spin 24s linear infinite;
+}
+@keyframes a-spin {
+  to { transform: rotate(360deg); }
+}
+.a-drift {
+  animation: a-drift 6s linear infinite;
+}
+@keyframes a-drift {
+  to { transform: translate(-34px, 24px); }
+}
+.a-sheen {
+  mix-blend-mode: overlay;
+  animation: a-sheen 4.5s ease-in-out infinite;
+}
+@keyframes a-sheen {
+  0% { transform: translate(-520px, -300px); }
+  60%, 100% { transform: translate(520px, 300px); }
+}
+
+/* Text and list entrances. */
+.a-rise {
+  animation: a-rise 0.8s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes a-rise {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.a-pop {
+  animation: a-pop 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.a-fade {
+  animation: a-fade 0.8s ease-out both;
+}
+@keyframes a-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class^='a-'], [class*=' a-'] {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .a-spark, .a-flowlight, .a-hand, .a-sheen { display: none; }
+  .a-glow { opacity: 0.16; }
+  .a-peak { opacity: 1; }
+}
