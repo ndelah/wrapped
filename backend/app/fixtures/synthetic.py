@@ -237,14 +237,14 @@ def _stage(month: int, months: list[int]) -> int:
     return 0 if pos < 0.34 else (1 if pos < 0.75 else 2)
 
 
-def generate_year(year: int, seed: int = 7) -> list[dict]:
+def generate_year(year: int, seed: int = 7, scale: float = 1.0) -> list[dict]:
     """Return a neutral list of conversations: title, source, messages [(role, text, ts)]."""
     rnd = random.Random(seed)
     convs: list[dict] = []
     for theme in THEMES:
         months = sorted(theme.months)
         for month, weight in theme.months.items():
-            for _ in range(weight * 2):
+            for _ in range(int(weight * 2 * scale + rnd.random())):
                 day = rnd.randint(1, 28)
                 hour = rnd.choices(range(24), HOUR_WEIGHTS)[0]
                 start = datetime(year, month, day, hour, rnd.randint(0, 59), tzinfo=UTC)
@@ -269,7 +269,7 @@ def generate_year(year: int, seed: int = 7) -> list[dict]:
                     }
                 )
     # A few from the previous year, outside the default window.
-    for i in range(6):
+    for i in range(6 if scale >= 1 else 2):
         start = datetime(year - 1, 11 + i % 2, 3 + i, 21, 0, tzinfo=UTC)
         convs.append(
             {
@@ -453,12 +453,14 @@ def write_zip(path: Path, files: dict[str, object]) -> None:
     path.write_bytes(buf.getvalue())
 
 
-def build_exports(out_dir: Path, year: int, seed: int = 7) -> tuple[Path, Path]:
-    convs = generate_year(year, seed)
+def build_exports(
+    out_dir: Path, year: int, seed: int = 7, scale: float = 1.0, suffix: str = ""
+) -> tuple[Path, Path]:
+    convs = generate_year(year, seed, scale)
     claude = [c for c in convs if c["source"] == "claude"]
     chatgpt = [c for c in convs if c["source"] == "chatgpt"]
-    claude_zip = out_dir / "claude-export.zip"
-    chatgpt_zip = out_dir / "chatgpt-export.zip"
+    claude_zip = out_dir / f"claude-export{suffix}.zip"
+    chatgpt_zip = out_dir / f"chatgpt-export{suffix}.zip"
     write_zip(
         claude_zip,
         {
@@ -479,8 +481,10 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("exports"))
     ap.add_argument("--year", type=int, default=datetime.now(UTC).year)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--minimal", action="store_true", help="a few dozen conversations")
     a = ap.parse_args()
-    for p in build_exports(a.out, a.year, a.seed):
+    scale, suffix = (0.12, "-minimal") if a.minimal else (1.0, "")
+    for p in build_exports(a.out, a.year, a.seed, scale, suffix):
         print(p)
 
 
