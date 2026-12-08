@@ -39,8 +39,11 @@ def _zip(files):
 
 
 def test_nested_folder_and_errors():
-    conv = {"uuid": "a", "name": "x", "chat_messages": [
-        {"sender": "human", "text": "hi?", "created_at": "2026-01-02T03:04:05Z"}]}
+    conv = {
+        "uuid": "a",
+        "name": "x",
+        "chat_messages": [{"sender": "human", "text": "hi?", "created_at": "2026-01-02T03:04:05Z"}],
+    }
     source, convs = parse_export(_zip({"export/conversations.json": [conv]}))
     assert source == "claude" and convs[0].messages[0].text == "hi?"
 

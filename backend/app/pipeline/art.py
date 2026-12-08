@@ -15,18 +15,42 @@ if TYPE_CHECKING:
 # Curated palettes: background, ink, then five accents. Warm ones for excited years,
 # cool ones for reflective years.
 PALETTES = {
-    "ember": {"tone": "warm", "bg": "#14100d", "ink": "#f6efe4",
-              "accents": ["#ff5a36", "#ffb000", "#ff8fab", "#f4e04d", "#2bd9a0"]},
-    "riso": {"tone": "warm", "bg": "#f3ede2", "ink": "#1b1a17",
-             "accents": ["#ff48b0", "#0078bf", "#ffe800", "#ff6c2f", "#00a95c"]},
-    "dusk": {"tone": "warm", "bg": "#1a1024", "ink": "#f5ecff",
-             "accents": ["#ff7a59", "#ffc857", "#e84b8a", "#9b5de5", "#00bbf9"]},
-    "tide": {"tone": "cool", "bg": "#0b1418", "ink": "#e7f4f2",
-             "accents": ["#2bd9a0", "#3a7bff", "#9ad1d4", "#c04bff", "#f4e04d"]},
-    "fjord": {"tone": "cool", "bg": "#eef2f3", "ink": "#14202b",
-              "accents": ["#1f4e79", "#4ba3c3", "#7bd389", "#e07a5f", "#8e7dbe"]},
-    "night": {"tone": "cool", "bg": "#0d0d14", "ink": "#ecebf5",
-              "accents": ["#7f7cff", "#4cc9f0", "#b8f2e6", "#ff9f1c", "#f15bb5"]},
+    "ember": {
+        "tone": "warm",
+        "bg": "#14100d",
+        "ink": "#f6efe4",
+        "accents": ["#ff5a36", "#ffb000", "#ff8fab", "#f4e04d", "#2bd9a0"],
+    },
+    "riso": {
+        "tone": "warm",
+        "bg": "#f3ede2",
+        "ink": "#1b1a17",
+        "accents": ["#ff48b0", "#0078bf", "#ffe800", "#ff6c2f", "#00a95c"],
+    },
+    "dusk": {
+        "tone": "warm",
+        "bg": "#1a1024",
+        "ink": "#f5ecff",
+        "accents": ["#ff7a59", "#ffc857", "#e84b8a", "#9b5de5", "#00bbf9"],
+    },
+    "tide": {
+        "tone": "cool",
+        "bg": "#0b1418",
+        "ink": "#e7f4f2",
+        "accents": ["#2bd9a0", "#3a7bff", "#9ad1d4", "#c04bff", "#f4e04d"],
+    },
+    "fjord": {
+        "tone": "cool",
+        "bg": "#eef2f3",
+        "ink": "#14202b",
+        "accents": ["#1f4e79", "#4ba3c3", "#7bd389", "#e07a5f", "#8e7dbe"],
+    },
+    "night": {
+        "tone": "cool",
+        "bg": "#0d0d14",
+        "ink": "#ecebf5",
+        "accents": ["#7f7cff", "#4cc9f0", "#b8f2e6", "#ff9f1c", "#f15bb5"],
+    },
 }
 WARM = {"excited", "proud", "happy", "hopeful", "curious", "joyful", "grateful"}
 COOL = {"tired", "frustrated", "anxious", "calm", "reflective", "sad", "stressed"}
@@ -76,8 +100,10 @@ def card_art(
     subject = plan.subject
     if subject is not None:
         rings = _norm(subject.data.get("months") or [0] * 12)
-        accent = next((f["accent"] for f, t in zip(forms, top, strict=False)
-                       if t.id == subject.id), number % len(palette["accents"]))
+        accent = next(
+            (f["accent"] for f, t in zip(forms, top, strict=False) if t.id == subject.id),
+            number % len(palette["accents"]),
+        )
     else:
         rings = _norm(stats.get("months") or [0] * 12)
         accent = number % len(palette["accents"])

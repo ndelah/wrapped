@@ -55,7 +55,9 @@ def _add_missing_columns(engine: Engine) -> None:
                     default = f" DEFAULT {int(v) if isinstance(v, bool) else repr(v)}"
                 elif not col.nullable:
                     default = " DEFAULT ''" if "CHAR" in ddl or "TEXT" in ddl else " DEFAULT 0"
-                conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}{default}'))
+                conn.execute(
+                    text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}{default}')
+                )
 
 
 def init_db() -> None:

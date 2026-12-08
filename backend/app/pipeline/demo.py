@@ -12,19 +12,33 @@ from typing import Any
 THEMES = [
     (r"\brust\b|cargo|borrow|lifetime|\bpin\b|trait", "learning rust", "none", True),
     (r"marathon|\brun|pace|shin|race", "marathon training", "none", False),
-    (r"\bapp\b|react native|flutter|supabase|expo|app store|shipped|crash report",
-     "habit tracker app", "none", True),
+    (
+        r"\bapp\b|react native|flutter|supabase|expo|app store|shipped|crash report",
+        "habit tracker app",
+        "none",
+        True,
+    ),
     (r"spanish|ser versus|subjunctive|espero", "learning spanish", "none", True),
     (r"sourdough|starter|loaf|crumb|hydration|bread", "sourdough baking", "none", True),
     (r"japan|kyoto|jr pass|train station", "japan trip", "none", False),
-    (r"promot|self review|manager|impact of the|senior engineer", "career growth",
-     "confidential_work", False),
-    (r"exhausted|burnout|lighter month|week off|boundaries|balanced", "rest and balance",
-     "mental_health", False),
+    (
+        r"promot|self review|manager|impact of the|senior engineer",
+        "career growth",
+        "confidential_work",
+        False,
+    ),
+    (
+        r"exhausted|burnout|lighter month|week off|boundaries|balanced",
+        "rest and balance",
+        "mental_health",
+        False,
+    ),
     (r"budget|savings|index fund|spending|salary", "personal finances", "money_and_debt", False),
 ]
 
-ADVANCED = re.compile(r"review my|is it sound|finally|zero-copy|avoid the|i shipped|ear!", re.I)
+ADVANCED = re.compile(
+    r"review my|is it sound|finally|zero-copy|avoid the|i shipped|ear!", re.IGNORECASE
+)
 
 
 def _theme(text: str) -> tuple[str, str, bool]:
@@ -54,20 +68,59 @@ def _tag(payload: dict[str, Any]) -> dict[str, Any]:
         text = line[6:]
         theme, sens, skill = _theme(text)
         quote = text[:120]
-        items.append({"kind": "topic", "theme": theme, "label": theme, "quote": quote,
-                      "sensitivity": sens, "confidence": 0.8})
-        if re.search(r"i want to|i'd like to|my goal", text, re.I):
-            items.append({"kind": "goal", "theme": theme, "label": theme, "quote": quote,
-                          "sensitivity": sens, "confidence": 0.85})
+        items.append(
+            {
+                "kind": "topic",
+                "theme": theme,
+                "label": theme,
+                "quote": quote,
+                "sensitivity": sens,
+                "confidence": 0.8,
+            }
+        )
+        if re.search(r"i want to|i'd like to|my goal", text, re.IGNORECASE):
+            items.append(
+                {
+                    "kind": "goal",
+                    "theme": theme,
+                    "label": theme,
+                    "quote": quote,
+                    "sensitivity": sens,
+                    "confidence": 0.85,
+                }
+            )
         if skill and theme != "everyday questions":
-            items.append({"kind": "skill", "theme": theme, "label": theme, "quote": quote,
-                          "sensitivity": sens,
-                          "confidence": 0.9 if ADVANCED.search(text) else 0.4})
-        if re.search(r"hurt|blocks|complain|fails|dead\?|can't", text, re.I):
-            items.append({"kind": "struggle", "theme": theme, "label": f"stuck on {theme}",
-                          "quote": quote, "sensitivity": sens, "confidence": 0.6})
-        items.append({"kind": "emotion", "theme": theme, "label": _emotion(text), "quote": "",
-                      "sensitivity": sens, "confidence": 0.6})
+            items.append(
+                {
+                    "kind": "skill",
+                    "theme": theme,
+                    "label": theme,
+                    "quote": quote,
+                    "sensitivity": sens,
+                    "confidence": 0.9 if ADVANCED.search(text) else 0.4,
+                }
+            )
+        if re.search(r"hurt|blocks|complain|fails|dead\?|can't", text, re.IGNORECASE):
+            items.append(
+                {
+                    "kind": "struggle",
+                    "theme": theme,
+                    "label": f"stuck on {theme}",
+                    "quote": quote,
+                    "sensitivity": sens,
+                    "confidence": 0.6,
+                }
+            )
+        items.append(
+            {
+                "kind": "emotion",
+                "theme": theme,
+                "label": _emotion(text),
+                "quote": "",
+                "sensitivity": sens,
+                "confidence": 0.6,
+            }
+        )
     return {"items": items[:8]}
 
 
@@ -102,14 +155,18 @@ def _card(payload: dict[str, Any]) -> dict[str, Any]:
     name = f.get("theme") or f.get("name") or ""
     lines = {
         "top_theme": (f"You spent {year} on {name.lower()}.", "Your top theme"),
-        "obsession_month": (f"In {f.get('month', '')}, it was all {name.lower()}.",
-                            "Obsession month"),
+        "obsession_month": (
+            f"In {f.get('month', '')}, it was all {name.lower()}.",
+            "Obsession month",
+        ),
         "breakthrough": ("From first steps to fluent.", "The breakthrough"),
         "skill_unlocked": (f"{name} clicked on {f.get('date', '')}.", "Skill unlocked"),
         "comeback": (f"You came back to {name.lower()}.", "The comeback"),
         "rhythm": (f"Peak hour: {f.get('peak_hour_label', '')}.", f.get("label", "Rhythm")),
-        "longest_streak": (f"{f.get('days', '')} days in a row on {name.lower()}.",
-                           "Longest streak"),
+        "longest_streak": (
+            f"{f.get('days', '')} days in a row on {name.lower()}.",
+            "Longest streak",
+        ),
         "most_asked": ("The question you kept asking.", "Most asked"),
         "still_on_table": (f"{name}: still on the table.", "Still on the table"),
         "first_question": ("Where your year started.", "First question"),

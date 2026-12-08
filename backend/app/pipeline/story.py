@@ -108,7 +108,6 @@ def _fmt_hour(h: int | None) -> str:
 def plan_cards(session: Session, settings: Settings) -> tuple[list[Plan], dict]:
     stats = read_stats(session)
     tz = tz_of(settings)
-    year = stats.get("window", {}).get("label")
     threads = list(session.exec(select(Thread).order_by(Thread.active_days.desc())).all())
     ok = [t for t in threads if allowed(t, settings)]
     used: set[int] = set()
@@ -151,8 +150,10 @@ def plan_cards(session: Session, settings: Settings) -> tuple[list[Plan], dict]:
             best = (score, t, m)
     if best:
         _, t, m = best
-        f = thread_facts(t) | {"month": calendar.month_name[m + 1],
-                               "days_that_month": t.data["months"][m]}
+        f = thread_facts(t) | {
+            "month": calendar.month_name[m + 1],
+            "days_that_month": t.data["months"][m],
+        }
         plans.append(Plan("obsession_month", f, [t.id], t))
 
     # 3. Breakthrough: a skill thread with the widest span from first to last seen
@@ -164,8 +165,10 @@ def plan_cards(session: Session, settings: Settings) -> tuple[list[Plan], dict]:
     bt = pick(skills)
     if bt:
         qs = _questions(session, bt)
-        f = thread_facts(bt) | {"early_question": qs[0] if qs else None,
-                                "late_question": qs[-1] if qs else None}
+        f = thread_facts(bt) | {
+            "early_question": qs[0] if qs else None,
+            "late_question": qs[-1] if qs else None,
+        }
         plans.append(Plan("breakthrough", f, [bt.id], bt))
 
     # 4. Skill unlocked: first confident use of a skill
@@ -178,8 +181,14 @@ def plan_cards(session: Session, settings: Settings) -> tuple[list[Plan], dict]:
     if su:
         t, first, confident = su
         used.add(t.id)
-        plans.append(Plan("skill_unlocked",
-                          thread_facts(t) | {"first_seen": first, "date": confident}, [t.id], t))
+        plans.append(
+            Plan(
+                "skill_unlocked",
+                thread_facts(t) | {"first_seen": first, "date": confident},
+                [t.id],
+                t,
+            )
+        )
 
     # 5. Comeback: a goal paused for 30+ days, then picked back up
     comebacks = sorted(
@@ -197,13 +206,25 @@ def plan_cards(session: Session, settings: Settings) -> tuple[list[Plan], dict]:
 
     # 6. Rhythm (no model needed for the facts)
     chrono = stats.get("chronotype")
-    label = {"night_owl": "Night owl", "early_bird": "Early bird",
-             "daytime": "Daytime thinker", "evening": "Evening thinker"}.get(chrono, "Rhythm")
-    plans.append(Plan("rhythm", {"label": label, "peak_hour": stats.get("peak_hour"),
-                                 "peak_hour_label": _fmt_hour(stats.get("peak_hour")),
-                                 "busiest_weekday": calendar.day_name[
-                                     max(range(7), key=lambda i: (stats.get("weekdays") or
-                                                                  [0] * 7)[i])]}))
+    label = {
+        "night_owl": "Night owl",
+        "early_bird": "Early bird",
+        "daytime": "Daytime thinker",
+        "evening": "Evening thinker",
+    }.get(chrono, "Rhythm")
+    plans.append(
+        Plan(
+            "rhythm",
+            {
+                "label": label,
+                "peak_hour": stats.get("peak_hour"),
+                "peak_hour_label": _fmt_hour(stats.get("peak_hour")),
+                "busiest_weekday": calendar.day_name[
+                    max(range(7), key=lambda i: (stats.get("weekdays") or [0] * 7)[i])
+                ],
+            },
+        )
+    )
 
     # 7. Longest streak on one thing
     streaky = sorted(ok, key=lambda t: (t.data.get("streak") or {}).get("days", 0), reverse=True)
@@ -217,13 +238,18 @@ def plan_cards(session: Session, settings: Settings) -> tuple[list[Plan], dict]:
     if ma:
         qs = _questions(session, ma)
         common = Counter(qs).most_common(1)
-        f = thread_facts(ma) | {"question": common[0][0] if common else None,
-                                "times_asked_about_it": len(qs)}
+        f = thread_facts(ma) | {
+            "question": common[0][0] if common else None,
+            "times_asked_about_it": len(qs),
+        }
         plans.append(Plan("most_asked", f, [ma.id], ma))
 
     # 9. Still on the table
-    table = sorted([t for t in ok if t.status_guess == "on_the_table"],
-                   key=lambda t: (t.kind == "goal", t.active_days), reverse=True)
+    table = sorted(
+        [t for t in ok if t.status_guess == "on_the_table"],
+        key=lambda t: (t.kind == "goal", t.active_days),
+        reverse=True,
+    )
     st = pick(table) or pick([t for t in ok if t.status_guess == "in_motion"])
     if st:
         plans.append(Plan("still_on_table", thread_facts(st), [st.id], st))
@@ -236,45 +262,93 @@ def plan_cards(session: Session, settings: Settings) -> tuple[list[Plan], dict]:
 
     # 10-12. Collections
     top5 = ok[:5]
-    plans.append(Plan("top5", {"themes": [t.name for t in top5]}, [t.id for t in top5],
-                      items=[{"name": t.name, "days": t.active_days, "thread": t.id,
-                              "months": t.data.get("months")} for t in top5]))
+    plans.append(
+        Plan(
+            "top5",
+            {"themes": [t.name for t in top5]},
+            [t.id for t in top5],
+            items=[
+                {
+                    "name": t.name,
+                    "days": t.active_days,
+                    "thread": t.id,
+                    "months": t.data.get("months"),
+                }
+                for t in top5
+            ],
+        )
+    )
     goals = [t for t in ok if t.kind == "goal"] or ok[:8]
     goals = goals[:9]
-    plans.append(Plan(
-        "goals_board",
-        {"goals": [{"name": t.name, "status": STATUS_WORDS.get(t.status_guess or ""),
-                    "confidence_word": hedge(t.confidence)} for t in goals]},
-        [t.id for t in goals],
-        items=[{"name": t.name, "status": t.status_guess, "confidence": t.confidence,
-                "thread": t.id} for t in goals],
-    ))
+    plans.append(
+        Plan(
+            "goals_board",
+            {
+                "goals": [
+                    {
+                        "name": t.name,
+                        "status": STATUS_WORDS.get(t.status_guess or ""),
+                        "confidence_word": hedge(t.confidence),
+                    }
+                    for t in goals
+                ]
+            },
+            [t.id for t in goals],
+            items=[
+                {
+                    "name": t.name,
+                    "status": t.status_guess,
+                    "confidence": t.confidence,
+                    "thread": t.id,
+                }
+                for t in goals
+            ],
+        )
+    )
     month_rows = []
     for m in range(12):
         lead = max(ok, key=lambda t: (t.data.get("months") or [0] * 12)[m], default=None)
         if lead and (lead.data.get("months") or [0] * 12)[m] > 0:
-            month_rows.append({"month": calendar.month_abbr[m + 1], "name": lead.name,
-                               "thread": lead.id})
+            month_rows.append(
+                {"month": calendar.month_abbr[m + 1], "name": lead.name, "thread": lead.id}
+            )
         else:
-            month_rows.append({"month": calendar.month_abbr[m + 1], "name": None,
-                               "thread": None})
-    plans.append(Plan("year_in_12", {"months": [r["name"] for r in month_rows]},
-                      sorted({r["thread"] for r in month_rows if r["thread"]}),
-                      items=month_rows))
+            month_rows.append({"month": calendar.month_abbr[m + 1], "name": None, "thread": None})
+    plans.append(
+        Plan(
+            "year_in_12",
+            {"months": [r["name"] for r in month_rows]},
+            sorted({r["thread"] for r in month_rows if r["thread"]}),
+            items=month_rows,
+        )
+    )
 
     # 13. Archetype (facts filled after a model call)
     plans.append(Plan("archetype", {}, [t.id for t in ok[:6]]))
     # Cover and letter
-    plans.append(Plan("cover", {"theme": top.name if top else None,
-                                "themes": [t.name for t in ok[:5]],
-                                "based_on": "your AI conversations only"},
-                      [t.id for t in ok[:5]]))
+    plans.append(
+        Plan(
+            "cover",
+            {
+                "theme": top.name if top else None,
+                "themes": [t.name for t in ok[:5]],
+                "based_on": "your AI conversations only",
+            },
+            [t.id for t in ok[:5]],
+        )
+    )
     carried = [t for t in ok if t.status_guess in ("on_the_table", "in_motion")][:4]
-    plans.append(Plan("letter", {"carried": [t.name for t in carried],
-                                 "done": [t.name for t in ok if t.status_guess == "done"][:4]},
-                      [t.id for t in carried],
-                      items=[{"name": t.name, "status": t.status_guess, "thread": t.id}
-                             for t in carried]))
+    plans.append(
+        Plan(
+            "letter",
+            {
+                "carried": [t.name for t in carried],
+                "done": [t.name for t in ok if t.status_guess == "done"][:4],
+            },
+            [t.id for t in carried],
+            items=[{"name": t.name, "status": t.status_guess, "thread": t.id} for t in carried],
+        )
+    )
     return plans, stats
 
 
@@ -304,15 +378,26 @@ async def run(
         settings.model_story,
         "archetype",
         prompts.ARCHETYPE,
-        {"threads": [{"name": t.name, "kind": t.kind, "status": t.status_guess,
-                      "active_days": t.active_days} for t in ok[:12]]},
+        {
+            "threads": [
+                {
+                    "name": t.name,
+                    "kind": t.kind,
+                    "status": t.status_guess,
+                    "active_days": t.active_days,
+                }
+                for t in ok[:12]
+            ]
+        },
         usage,
         max_tokens=200,
     )
     for p in plans:
         if p.type == "archetype":
-            p.facts = {"archetype": str(arch.get("archetype", "The Explorer"))[:40],
-                       "reason": str(arch.get("reason", ""))[:200]}
+            p.facts = {
+                "archetype": str(arch.get("archetype", "The Explorer"))[:40],
+                "reason": str(arch.get("reason", ""))[:200],
+            }
     done += 1
     await progress(done, total)
 
@@ -322,8 +407,9 @@ async def run(
         nonlocal done
         payload = {"card_type": p.type, "year": year, "facts": p.facts}
         async with sem:
-            text = await llm.complete_json(settings.model_story, "card", prompts.CARD, payload,
-                                           usage, max_tokens=700)
+            text = await llm.complete_json(
+                settings.model_story, "card", prompts.CARD, payload, usage, max_tokens=700
+            )
             text = {k: str(text.get(k, ""))[:900] for k in ("title", "line", "body")}
             check = await llm.complete_json(
                 settings.model_tag,

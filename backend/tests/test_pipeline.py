@@ -33,9 +33,16 @@ def test_import_is_idempotent_and_stats(client, exports):
 
 
 def test_full_pipeline_with_demo_model(client, exports):
-    client.patch("/api/settings", json={"year": 2026, "timezone": "Europe/Brussels",
-                                        "model_tag": "demo/x", "model_year": "demo/x",
-                                        "model_story": "demo/x"})
+    client.patch(
+        "/api/settings",
+        json={
+            "year": 2026,
+            "timezone": "Europe/Brussels",
+            "model_tag": "demo/x",
+            "model_year": "demo/x",
+            "model_story": "demo/x",
+        },
+    )
     _upload(client, exports)
     est = client.post("/api/pipeline/estimate").json()
     assert est["chunks"] > 0 and est["total_cost"] == 0
@@ -85,9 +92,16 @@ def test_full_pipeline_with_demo_model(client, exports):
 
 
 def test_sensitive_toggle_adds_hard_stretch(client, exports):
-    client.patch("/api/settings", json={"year": 2026, "model_tag": "demo/x",
-                                        "model_year": "demo/x", "model_story": "demo/x",
-                                        "sensitivity": {"mental_health": True}})
+    client.patch(
+        "/api/settings",
+        json={
+            "year": 2026,
+            "model_tag": "demo/x",
+            "model_year": "demo/x",
+            "model_story": "demo/x",
+            "sensitivity": {"mental_health": True},
+        },
+    )
     _upload(client, exports)
     client.post("/api/pipeline/run", json={})
     _wait(client)
@@ -104,16 +118,27 @@ def test_demo_endpoint_and_wipe(client):
 
 
 def test_pdf_export(client):
-    face = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 690 940">'
-            '<rect x="-30" y="-30" width="690" height="940" fill="#123"/>'
-            '<text x="40" y="100" font-size="60" fill="#fff">Hi</text></svg>')
-    r = client.post("/api/export/pdf", json={"year": 2026, "cards": [
-        {"number": 1, "front": face, "back": face},
-        {"number": 0, "front": face, "back": face, "large": True}]})
+    face = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 690 940">'
+        '<rect x="-30" y="-30" width="690" height="940" fill="#123"/>'
+        '<text x="40" y="100" font-size="60" fill="#fff">Hi</text></svg>'
+    )
+    r = client.post(
+        "/api/export/pdf",
+        json={
+            "year": 2026,
+            "cards": [
+                {"number": 1, "front": face, "back": face},
+                {"number": 0, "front": face, "back": face, "large": True},
+            ],
+        },
+    )
     assert r.status_code == 200
     assert r.content[:4] == b"%PDF"
-    from pypdf import PdfReader
     import io
+
+    from pypdf import PdfReader
+
     pages = PdfReader(io.BytesIO(r.content)).pages
     assert len(pages) == 4
     w_mm = float(pages[0].mediabox.width) / 72 * 25.4
