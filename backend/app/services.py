@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -11,21 +12,30 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlmodel import Session, delete, select
 
-from app.importers import NormConversation, parse_export
-from app.models import Conversation, ImportBatch, Message, Settings, Stat
+from app.importers import NormContext, NormConversation, parse_export
+from app.models import ContextDoc, Conversation, ImportBatch, Message, Settings, Stat
 
 # --- Import -----------------------------------------------------------------
 
 
 def import_export(session: Session, fp: IO[bytes] | str, file_name: str) -> ImportBatch:
-    source, convs = parse_export(fp)
-    batch = ImportBatch(source=source, file_name=file_name, conversations=len(convs))
+    """Import one zip. Raises ImportFormatError (unknown file) or SkippedExport (unused part)."""
+    parsed = parse_export(fp)
+    batch = ImportBatch(
+        source=parsed.source,
+        file_name=file_name,
+        conversations=len(parsed.conversations),
+        projects=sum(1 for c in parsed.context if c.kind == "project"),
+        memories=sum(1 for c in parsed.context if c.kind == "memory"),
+    )
     session.add(batch)
     session.flush()
     new = 0
-    for nc in convs:
+    for nc in parsed.conversations:
         new += _upsert(session, nc, batch.id)
     batch.new_conversations = new
+    for ctx in parsed.context:
+        _upsert_context(session, ctx, batch.id)
     session.commit()
     session.refresh(batch)
     return batch
@@ -60,6 +70,74 @@ def _upsert(session: Session, nc: NormConversation, batch_id: int | None) -> int
             )
         )
     return int(is_new)
+
+
+# Words in a memory or project title that hint at a sensitive category. Titles only: the
+# notes themselves are never shown, and a sensitive note is left out of the year model
+# unless that category is switched on.
+SENSITIVE_HINTS: dict[str, tuple[str, ...]] = {
+    "physical_health": ("health", "medical", "doctor", "illness", "injury", "diet"),
+    "mental_health": ("mental", "therapy", "therapist", "anxiety", "depression", "burnout"),
+    "relationships_and_sex": (
+        "partner",
+        "dating",
+        "wife",
+        "husband",
+        "girlfriend",
+        "boyfriend",
+        "relationship",
+        "wedding",
+    ),
+    "family_conflict": (
+        "mother",
+        "father",
+        "mom",
+        "dad",
+        "sister",
+        "brother",
+        "family",
+        "parents",
+        "divorce",
+    ),
+    "grief_and_loss": ("grief", "funeral", "loss"),
+    "money_and_debt": ("salary", "debt", "money", "finance", "budget", "tax", "loan"),
+    "legal_issues": ("legal", "lawyer", "court", "lawsuit"),
+    "religion_and_politics": ("religion", "church", "faith", "politic"),
+    "identity": ("identity", "gender"),
+    "substance_use": ("alcohol", "drinking", "drug", "smoking"),
+}
+
+
+def guess_sensitivity(external_id: str, title: str) -> str:
+    hay = f"{external_id} {title}".lower()
+    if "/people/" in hay:
+        return "relationships_and_sex"
+    words = re.findall(r"[a-z]+", hay)
+    for category, hints in SENSITIVE_HINTS.items():
+        if any(w.startswith(h) for w in words for h in hints):
+            return category
+    return "none"
+
+
+def _upsert_context(session: Session, ctx: NormContext, batch_id: int | None) -> None:
+    doc = session.exec(
+        select(ContextDoc).where(
+            ContextDoc.source == ctx.source, ContextDoc.external_id == ctx.external_id
+        )
+    ).first() or ContextDoc(
+        source=ctx.source,
+        kind=ctx.kind,
+        external_id=ctx.external_id,
+        title=ctx.title,
+        text=ctx.text,
+    )
+    doc.kind = ctx.kind
+    doc.title = ctx.title
+    doc.text = ctx.text
+    doc.updated = ctx.updated
+    doc.sensitivity = guess_sensitivity(ctx.external_id, ctx.title)
+    doc.batch_id = batch_id
+    session.add(doc)
 
 
 # --- Year window ---------------------------------------------------------------
@@ -212,6 +290,7 @@ def compute_stats(session: Session) -> dict:
         "last_question": _q(last_q, tz),
         "chars": total_chars,
         "sources": dict(Counter(c.source for c in convs)),
+        "context": dict(Counter(d.kind for d in session.exec(select(ContextDoc)).all())),
         "seed": int(hashlib.sha256(seed_src.encode()).hexdigest()[:8], 16),
     }
     session.exec(delete(Stat))

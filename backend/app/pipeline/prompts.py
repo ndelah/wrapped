@@ -38,7 +38,10 @@ Return {"groups": [{"name": "...", "kind": "goal|skill|interest", "members": [".
 - name: a short display name in sentence case, 1 to 4 words ("Learning Rust").
 - kind: goal for something they set out to achieve, skill for something learned,
   interest for an ongoing topic.
-- members: the exact input theme labels in this group. Every input label appears once."""
+- members: the exact input theme labels in this group. Every input label appears once.
+background, when present, holds the person's own notes: their Claude projects and saved
+memories. Use them to name storylines the way the person would and to tell a goal they set
+from a passing interest. Only group the input themes; never add a group for a note alone."""
 
 THREAD = """You read the evidence for one storyline in someone's year, in date order:
 short tags and quotes from their AI conversations. Judge where it ended up.
@@ -51,7 +54,11 @@ Return {"status": "...", "confidence": 0.0, "before": "...", "after": "...", "su
   ownership means.").
 - after: where they got to, one short sentence in second person.
 - summary: one neutral sentence.
-Never say failed or abandoned. Only use what the evidence shows."""
+Never say failed or abandoned. Only use what the evidence shows.
+related_notes, when present, are the person's own notes on this pursuit (a Claude project or
+a saved memory). Use them to understand what they were aiming for and where they started;
+the dated evidence still decides the status. Do not repeat names of people or private details
+from the notes."""
 
 TONE_RULES = """Tone rules:
 - Name progress specifically, with evidence from the facts. No generic praise.
