@@ -72,6 +72,7 @@ async def _run(stages: list[str]) -> None:
             try:
                 result = await MODULES[stage].run(session, usage, progress)
                 run.status = "done"
+                run.details = result.pop("_details", None)
                 run.message = ", ".join(f"{v} {k}" for k, v in result.items())
             except asyncio.CancelledError:
                 session.rollback()
@@ -83,6 +84,10 @@ async def _run(stages: list[str]) -> None:
                 session.rollback()
                 run.status = "failed"
                 run.message = f"{type(exc).__name__}: {exc}"[:1000]
+                details = dict(getattr(exc, "details", None) or {})
+                details.setdefault("error_type", type(exc).__name__)
+                details.setdefault("error", str(exc)[:4000])
+                run.details = details
                 _finish(session, run, usage)
                 return
             _finish(session, run, usage)

@@ -161,3 +161,19 @@ button.chip:hover:not(:disabled) { box-shadow: none; border-color: var(--ember);
 }
 .tap:hover, .reveal-close:hover, .thumb:hover, .shelf-item:hover { box-shadow: none !important; }
 .thumb:hover { box-shadow: 0 14px 40px rgba(255, 106, 43, 0.22) !important; }
+
+/* Stage error details */
+.run-details { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--field); font-size: 13px; }
+.run-details.failed { border-color: #ff7a5c66; }
+.run-details > summary { cursor: pointer; color: var(--soft); }
+.run-details.failed > summary { color: #ff7a5c; }
+.run-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 10px 0; }
+.run-facts dt { color: var(--muted); }
+.run-facts dd { margin: 0; }
+.run-attempts { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+.run-attempts th, .run-attempts td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.run-attempts th { color: var(--muted); font-weight: normal; }
+.run-reply { font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; background: #0008; padding: 8px; border-radius: 6px; margin: 4px 0 8px; }
+.run-failures > details { border-top: 1px solid var(--line); padding: 6px 0; }
+.run-failures summary { cursor: pointer; }
+button.link { background: none; border: 0; padding: 0; color: var(--ember); cursor: pointer; font: inherit; text-decoration: underline; }
