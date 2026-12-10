@@ -23,6 +23,7 @@ export type Stats = {
   longest_streak: { days: number; start: string; end: string } | null
   first_question: { text: string; date: string } | null
   sources: Record<string, number>
+  context?: Record<string, number>
 }
 
 export type ImportBatch = {
@@ -32,6 +33,15 @@ export type ImportBatch = {
   imported_at: string
   conversations: number
   new_conversations: number
+  projects?: number
+  memories?: number
+}
+
+export type UploadResult = {
+  imports: ImportBatch[]
+  skipped: { file: string; reason: string }[]
+  errors: { file: string; error: string }[]
+  stats: Stats
 }
 
 export type Estimate = {
@@ -168,7 +178,7 @@ export const api = {
   upload: (files: File[]) => {
     const fd = new FormData()
     files.forEach((f) => fd.append('files', f))
-    return call<{ imports: ImportBatch[]; stats: Stats }>('/imports', { method: 'POST', body: fd })
+    return call<UploadResult>('/imports', { method: 'POST', body: fd })
   },
   demo: () => call<{ stats: Stats }>('/demo', json('POST')),
   wipe: () => call<{ ok: boolean }>('/data', json('DELETE')),

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, SQLModel, select
 
 from app.db import get_engine, get_session
-from app.importers import ImportFormatError
+from app.importers import ImportFormatError, SkippedExport
 from app.models import ImportBatch, Settings, Thread
 from app.pipeline import runner
 from app.services import compute_stats, get_settings, import_export, read_stats, years_available
@@ -22,19 +22,31 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 @router.post("/imports")
 def upload(session: SessionDep, files: Annotated[list[UploadFile], File()]) -> dict:
-    results = []
+    """Import each zip on its own, so one unrecognised file does not block the rest.
+
+    Fails with 422 only when no file could be used at all.
+    """
+    results, skipped, errors = [], [], []
     for f in files:
+        name = f.filename or "export.zip"
         with tempfile.NamedTemporaryFile(suffix=".zip") as tmp:
             shutil.copyfileobj(f.file, tmp)
             tmp.flush()
             try:
-                batch = import_export(session, tmp.name, f.filename or "export.zip")
+                batch = import_export(session, tmp.name, name)
+            except SkippedExport as exc:
+                session.rollback()
+                skipped.append({"file": name, "reason": str(exc)})
+                continue
             except ImportFormatError as exc:
                 session.rollback()
-                raise HTTPException(422, f"{f.filename}: {exc}") from exc
+                errors.append({"file": name, "error": str(exc)})
+                continue
         results.append(batch.model_dump())
+    if errors and not results:
+        raise HTTPException(422, "; ".join(f"{e['file']}: {e['error']}" for e in errors))
     stats = compute_stats(session)
-    return {"imports": results, "stats": stats}
+    return {"imports": results, "skipped": skipped, "errors": errors, "stats": stats}
 
 
 @router.get("/imports")
@@ -59,7 +71,9 @@ def load_demo(session: SessionDep) -> dict:
         from app.services import window_for
 
         year = window_for(settings).label
-        for path in build_exports(Path(d), year):
+        from app.fixtures.synthetic import build_claude_context
+
+        for path in (*build_exports(Path(d), year), *build_claude_context(Path(d))):
             import_export(session, str(path), f"demo-{path.name}")
     settings.model_tag = settings.model_year = settings.model_story = "demo/offline"
     session.add(settings)

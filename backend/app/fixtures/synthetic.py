@@ -476,6 +476,75 @@ def build_exports(
     return claude_zip, chatgpt_zip
 
 
+def build_claude_context(out_dir: Path, suffix: str = "") -> tuple[Path, Path]:
+    """Projects and memories as the split Claude export ships them (one zip each)."""
+    acct = "00000000-0000-0000-0000-000000000001"
+    projects = out_dir / f"projects-000{suffix}.zip"
+    memories = out_dir / f"memories-000{suffix}.zip"
+    write_zip(
+        projects,
+        {
+            "projects/11111111-0000-0000-0000-000000000001.json": {
+                "uuid": "11111111-0000-0000-0000-000000000001",
+                "name": "Learning Rust",
+                "description": "Get good enough at Rust to ship a real parser this year.",
+                "is_private": True,
+                "is_starter_project": False,
+                "prompt_template": "Explain like a patient mentor. Push me to write tests.",
+                "created_at": "2026-02-03T09:00:00.000000+00:00",
+                "updated_at": "2026-10-01T09:00:00.000000+00:00",
+                "creator": {"uuid": acct, "full_name": "Sam"},
+                "docs": [
+                    {
+                        "uuid": "22222222-0000-0000-0000-000000000001",
+                        "filename": "parser-notes.md",
+                        "content": "Zero-copy parser plan: tokens borrow from the input.",
+                        "created_at": "2026-03-01T09:00:00.000000+00:00",
+                    }
+                ],
+            },
+            "projects/11111111-0000-0000-0000-000000000002.json": {
+                "uuid": "11111111-0000-0000-0000-000000000002",
+                "name": "How to use Claude",
+                "description": "An example project.",
+                "is_private": True,
+                "is_starter_project": True,
+                "prompt_template": "",
+                "created_at": "2026-01-01T09:00:00.000000+00:00",
+                "updated_at": "2026-01-01T09:00:00.000000+00:00",
+                "creator": {"uuid": acct, "full_name": "Sam"},
+                "docs": [],
+            },
+        },
+    )
+    write_zip(
+        memories,
+        {
+            f"memories/{acct}.json": {
+                "account_uuid": acct,
+                "memory_files": [
+                    {
+                        "path": "/areas/marathon-training.md",
+                        "content": "Training for a first marathon in autumn. Long runs on Sundays.",
+                        "updated_at": "2026-09-20T08:00:00.000000+00:00",
+                    },
+                    {
+                        "path": "/people/partner.md",
+                        "content": "Private note about someone close.",
+                        "updated_at": "2026-09-20T08:00:00.000000+00:00",
+                    },
+                    {
+                        "path": "/topics/health-notes.md",
+                        "content": "Private health note.",
+                        "updated_at": "2026-09-20T08:00:00.000000+00:00",
+                    },
+                ],
+            }
+        },
+    )
+    return projects, memories
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, default=Path("exports"))

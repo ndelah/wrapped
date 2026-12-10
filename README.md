@@ -48,11 +48,16 @@ cd frontend && npm run lint && npm run build
 ## How it works
 
 1. **Import** (`app/importers`, `app/services.py`): parse each zip, upsert conversations, compute
-   plain stats for the year window.
+   plain stats for the year window. Claude now exports several zips: Wrapped reads every
+   `conversations-*.zip` part, `projects-*.zip` and `memories-*.zip`, skips the other parts with a
+   note, and still accepts the older single Claude zip. Projects and memories are stored as
+   background notes (`ContextDoc`); notes whose title hints at a private category stay out of
+   the model calls while that category is off.
 2. **Chunk and tag** (`app/pipeline/tag.py`): ~3k-token chunks, a small model returns JSON tags
    (topics, goals, struggles, skills, values, emotions, quotes, sensitivity). Cached per chunk.
 3. **Year model** (`app/pipeline/yearmodel.py`): merge themes into storylines, judge each one's
-   status with a confidence and a before/after.
+   status with a confidence and a before/after. Project and memory notes help name storylines and
+   tell goals from interests; the dated evidence still decides status.
 4. **Story** (`app/pipeline/story.py`): code picks the facts for each card (so every claim links
    to its sources), a strong model words them, a cheap check pass enforces tone and privacy.
    Art parameters come from `app/pipeline/art.py`; the React app draws them (`src/art`).

@@ -25,6 +25,8 @@ class ImportBatch(SQLModel, table=True):
     year: int | None = None
     conversations: int = 0
     new_conversations: int = 0
+    projects: int = 0
+    memories: int = 0
 
 
 class Conversation(SQLModel, table=True):
@@ -48,6 +50,25 @@ class Message(SQLModel, table=True):
     text: str
     timestamp: datetime | None = Field(default=None, index=True)
     position: int
+
+
+class ContextDoc(SQLModel, table=True):
+    """Background the person keeps about themselves: Claude memory files and projects.
+
+    Not conversations: no dates or tags. The year model reads them to understand goals.
+    """
+
+    __tablename__ = "context_doc"
+    __table_args__ = (UniqueConstraint("source", "external_id"),)
+    id: int | None = Field(default=None, primary_key=True)
+    source: str
+    kind: str  # "memory" | "project"
+    external_id: str
+    title: str
+    text: str
+    updated: datetime | None = None
+    sensitivity: str = "none"  # a SENSITIVE_CATEGORIES name guessed from the title, or "none"
+    batch_id: int | None = Field(default=None, foreign_key="import_batch.id")
 
 
 # --- Chunk and tag ------------------------------------------------------------

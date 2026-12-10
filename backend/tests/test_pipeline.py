@@ -143,3 +143,50 @@ def test_pdf_export(client):
     assert len(pages) == 4
     w_mm = float(pages[0].mediabox.width) / 72 * 25.4
     assert abs(w_mm - (63 + 2 * 3 + 2 * 9)) < 0.5
+
+
+def test_split_claude_parts_and_unrecognised_files(client, exports, tmp_path):
+    from app.fixtures.synthetic import build_claude_context, write_zip
+
+    projects, memories = build_claude_context(tmp_path)
+    design = tmp_path / "design_chats-000.zip"
+    write_zip(design, {"design_chats/x.json": {}})
+    junk = tmp_path / "holiday.zip"
+    write_zip(junk, {"photo.json": {}})
+    r = client.post(
+        "/api/imports",
+        files=[
+            ("files", (p.name, p.read_bytes(), "application/zip"))
+            for p in (*exports, projects, memories, design, junk)
+        ],
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [b["file_name"] for b in body["imports"]] == [
+        exports[0].name,
+        exports[1].name,
+        "projects-000.zip",
+        "memories-000.zip",
+    ]
+    assert body["imports"][2]["projects"] == 1 and body["imports"][3]["memories"] == 3
+    assert body["skipped"][0]["file"] == "design_chats-000.zip"
+    assert body["errors"][0]["file"] == "holiday.zip"
+    assert "does not recognise" in body["errors"][0]["error"]
+    assert body["stats"]["context"] == {"project": 1, "memory": 3}
+
+    # Only unrecognised files: a clear 422.
+    r = client.post("/api/imports", files=[("files", ("holiday.zip", junk.read_bytes()))])
+    assert r.status_code == 422 and "holiday.zip" in r.json()["detail"]
+
+    # Private memories stay out of the year model while their category is off.
+    from sqlmodel import Session
+
+    from app.db import get_engine
+    from app.pipeline.yearmodel import background, related_notes
+
+    with Session(get_engine()) as s:
+        notes = background(s, private={"relationships_and_sex", "physical_health"})
+        assert [n["title"] for n in notes] == ["Learning Rust", "Marathon training"]
+        assert len(background(s, private=set())) == 4
+    hits = related_notes(notes, "Marathon", ["marathon"], ["training plan"])
+    assert [n["title"] for n in hits] == ["Marathon training"]

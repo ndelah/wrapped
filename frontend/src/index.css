@@ -177,3 +177,5 @@ button.chip:hover:not(:disabled) { box-shadow: none; border-color: var(--ember);
 .run-failures > details { border-top: 1px solid var(--line); padding: 6px 0; }
 .run-failures summary { cursor: pointer; }
 button.link { background: none; border: 0; padding: 0; color: var(--ember); cursor: pointer; font: inherit; text-decoration: underline; }
+.upload-notes { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+.upload-notes li.error { background: #2a1013; border: 1px solid #5a2526; padding: 8px 12px; border-radius: 8px; }

@@ -136,7 +136,7 @@ def estimate(session: Session) -> dict:
         "tag": (settings.model_tag, tag_in, tag_out),
         "year": (
             settings.model_year,
-            THREADS_GUESS * THREAD_IN + 4000,
+            THREADS_GUESS * (THREAD_IN + 250) + 4000 + 3000,  # + memory and project notes
             THREADS_GUESS * THREAD_OUT + 2000,
         ),
         "story": (settings.model_story, CARDS * CARD_IN, CARDS * CARD_OUT),
