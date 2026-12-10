@@ -57,6 +57,30 @@ export type Run = {
   tokens_out: number
   cost: number | null
   message: string | null
+  details: RunDetails | null
+}
+
+export type Attempt = {
+  attempt: number
+  error: string
+  finish_reason?: string | null
+  max_tokens?: number
+  tokens_out?: number | null
+  reply_chars?: number
+}
+
+/** What went wrong in a stage: one model call's attempts, or a list of failed excerpts. */
+export type RunDetails = {
+  error_type?: string
+  error?: string
+  warning?: string
+  task?: string
+  model?: string
+  attempts?: Attempt[]
+  last_reply?: string
+  failed_chunks?: number
+  total_chunks?: number
+  failures?: (RunDetails & { conversation?: string; date?: string | null; messages?: string })[]
 }
 
 export type Palette = { name: string; tone: string; bg: string; ink: string; accents: string[] }
