@@ -74,7 +74,7 @@ export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
                 {design === 'solaris' ? <SolarisCoverArt card={cover} anim /> : <Flow art={cover.art} anim unfold={3.2} />}
               </svg>
             )}
-            <div className="intro-text" style={cover ? ((design === 'solaris' ? { color: '#fff6ea', '--halo': solarisRamp(cover).stops[0] } : { color: cover.art.palette.ink, '--halo': cover.art.palette.bg }) as React.CSSProperties) : undefined}>
+            <div className="intro-text" style={cover ? ((design === 'solaris' ? ({ color: '#fff6ea', '--halo': 'rgba(18, 6, 28, 0.38)', textShadow: '0 4px 40px rgba(18, 6, 28, 0.45)' } as React.CSSProperties) : { color: cover.art.palette.ink, '--halo': cover.art.palette.bg }) as React.CSSProperties) : undefined}>
               <p className="eyebrow">Your year in AI conversations</p>
               <h1>{year}</h1>
               <p>{n} cards. Tap to open the pack.</p>

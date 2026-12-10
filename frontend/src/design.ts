@@ -1,4 +1,5 @@
-// Which visual design the cards are drawn in. Kept in the browser (localStorage), so it can
+// Which visual design the cards are drawn in. Solaris is the main design; Generative stays
+// available as an alternative. Kept in the browser (localStorage), so it can
 // be switched at any time without regenerating the set: the card data is the same, only the
 // renderer changes.
 import { useSyncExternalStore } from 'react'
@@ -6,8 +7,8 @@ import { useSyncExternalStore } from 'react'
 export type Design = 'generative' | 'solaris'
 
 export const DESIGNS: { id: Design; name: string; blurb: string }[] = [
-  { id: 'generative', name: 'Generative', blurb: 'Flow fields and tree rings drawn from your data.' },
   { id: 'solaris', name: 'Solaris gradient club', blurb: 'Grainy glowing gradients: suns, eclipses, light bands.' },
+  { id: 'generative', name: 'Generative', blurb: 'Flow fields and tree rings drawn from your data.' },
 ]
 
 const KEY = 'wrapped.design'
@@ -16,13 +17,13 @@ const listeners = new Set<() => void>()
 function read(): Design {
   try {
     const v = localStorage.getItem(KEY)
-    return v === 'solaris' ? 'solaris' : 'generative'
+    return v === 'generative' ? 'generative' : 'solaris'
   } catch {
-    return 'generative'
+    return 'solaris'
   }
 }
 
-let current: Design = typeof localStorage === 'undefined' ? 'generative' : read()
+let current: Design = typeof localStorage === 'undefined' ? 'solaris' : read()
 
 export function getDesign(): Design {
   return current
