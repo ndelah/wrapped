@@ -1,0 +1,479 @@
+// "Solaris gradient club" card faces: grainy gradient fields (see art/solaris.ts) with quiet,
+// technical typography, like a series of club or observatory posters. Two layouts: full bleed
+// (light text over a darkened lower third) and framed (an inset panel on cream paper, spaced
+// capitals below). Same card data as the generative design; only the drawing differs.
+import type { CSSProperties, ReactNode } from 'react'
+import type { Card as CardT } from '../api'
+import { H, W } from '../art/Art'
+import { grainPattern, rampColor, renderField, solarisRamp, type FieldSpec, type Motif, type Ramp } from '../art/solaris'
+import { wrap } from './text'
+
+const FONT = "Inter, 'Helvetica Neue', 'DejaVu Sans', Arial, sans-serif"
+const MONO = "'JetBrains Mono', 'IBM Plex Mono', 'DejaVu Sans Mono', Menlo, monospace"
+const BLEED = 30
+const PAPER = '#f2eadb'
+const DARK_INK = '#17110c'
+const LIGHT_INK = '#fff6ea'
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+
+// The fact cards cycle through these, so a set reads as a varied series.
+const CYCLE: Motif['kind'][] = ['eclipse', 'liquid', 'rays', 'arcs', 'sun', 'bands']
+
+type Ctx = { card: CardT; ramp: Ramp; anim?: boolean; hires?: boolean; uid: string }
+
+const argmax = (xs: number[]) => xs.reduce((best, v, i) => (v > xs[best] ? i : best), 0)
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
+
+function Lines({ lines, x, y, size, lh = 1.16, ...rest }: { lines: string[]; x: number; y: number; size: number; lh?: number } & Record<string, unknown>) {
+  return (
+    <text x={x} y={y} fontSize={size} {...rest}>
+      {lines.map((l, i) => (
+        <tspan key={i} x={x} dy={i === 0 ? 0 : size * lh}>
+          {l}
+        </tspan>
+      ))}
+    </text>
+  )
+}
+
+function In({ anim, delay, children, kind = 'a-rise' }: { anim?: boolean; delay: number; children: ReactNode; kind?: string }) {
+  if (!anim) return <g>{children}</g>
+  return (
+    <g className={kind} style={{ animationDelay: `${delay.toFixed(2)}s` }}>
+      {children}
+    </g>
+  )
+}
+
+function motifFor(kind: Motif['kind'], card: CardT): Motif {
+  const { art } = card
+  const rings = art.rings.length ? art.rings : art.months
+  const peak = argmax(rings)
+  switch (kind) {
+    case 'sun':
+      return { kind, x: 0.22 + (peak / 11) * 0.56, y: 0.3, r: 0.2 + mean(rings) * 0.16 }
+    case 'eclipse':
+      return { kind, r: 0.56 + mean(rings) * 0.08 }
+    case 'bands':
+      return { kind, values: rings }
+    case 'liquid':
+      return { kind, zoom: 1.15 + (art.seed % 5) * 0.08 }
+    case 'rays':
+      return { kind, count: 9 + art.bursts.length * 2 }
+    case 'arcs':
+      return { kind, width: 0.06 + mean(rings) * 0.05 }
+  }
+}
+
+/** The gradient field as an embedded image, `w` x `h` units at (x, y), plus bleed. */
+function Field({ spec, x = 0, y = 0, w = W, h = H, bleed = BLEED, hires, anim, clip }: { spec: FieldSpec; x?: number; y?: number; w?: number; h?: number; bleed?: number; hires?: boolean; anim?: boolean; clip?: string }) {
+  const href = renderField(spec, w, h, bleed, hires ? 1.45 : 1)
+  const style: CSSProperties | undefined = anim ? { transformBox: 'view-box', transformOrigin: `${x + w / 2}px ${y + h / 2}px` } : undefined
+  return (
+    <g clipPath={clip ? `url(#${clip})` : undefined}>
+      <g className={anim ? 'a-sol' : undefined} style={style}>
+        <image href={href} x={x - bleed} y={y - bleed} width={w + 2 * bleed} height={h + 2 * bleed} preserveAspectRatio="none" />
+      </g>
+    </g>
+  )
+}
+
+function Grain({ uid, opacity = 1 }: { uid: string; opacity?: number }) {
+  const tile = grainPattern()
+  if (!tile) return null
+  return (
+    <>
+      <defs>
+        <pattern id={`${uid}-grain`} width={120} height={120} patternUnits="userSpaceOnUse">
+          <image href={tile} width={120} height={120} />
+        </pattern>
+      </defs>
+      <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={`url(#${uid}-grain)`} opacity={opacity} />
+    </>
+  )
+}
+
+/** Top strip of small mono labels: number, series name, year. */
+function Meta({ card, ink, anim, y = 52, x0 = 44, x1 = W - 44 }: { card: CardT; ink: string; anim?: boolean; y?: number; x0?: number; x1?: number }) {
+  const n = card.number ? String(card.number).padStart(2, '0') : '00'
+  return (
+    <In anim={anim} kind="a-fade" delay={0.3}>
+      <g fontFamily={MONO} fontSize={13} letterSpacing={1.5} fill={ink}>
+        <text x={x0} y={y} fontSize={22} fontFamily={FONT} fontWeight={500}>
+          {n}
+        </text>
+        <text x={(x0 + x1) / 2} y={y - 4} textAnchor="middle" fillOpacity={0.85}>
+          SOLARIS GRADIENT CLUB
+        </text>
+        <text x={x1} y={y} fontSize={22} fontFamily={FONT} fontWeight={500} textAnchor="end">
+          {card.year}
+        </text>
+      </g>
+    </In>
+  )
+}
+
+/** A coordinate readout built from the card's own data: busiest month and average intensity. */
+function Readout({ card, ink, x, y, anchor = 'start' }: { card: CardT; ink: string; x: number; y: number; anchor?: 'start' | 'end' }) {
+  const rings = card.art.rings.length ? card.art.rings : card.art.months
+  const peak = argmax(rings)
+  return (
+    <g fontFamily={MONO} fontSize={11.5} letterSpacing={1} fill={ink} fillOpacity={0.75} textAnchor={anchor}>
+      <text x={x} y={y}>{`( ${MONTHS[peak]} , ${(rings[peak] ?? 0).toFixed(2)} )`}</text>
+      <text x={x} y={y + 16}>↓</text>
+      <text x={x} y={y + 32}>{`( AVG , ${mean(rings).toFixed(2)} )`}</text>
+    </g>
+  )
+}
+
+function Footer({ card, ink }: { card: CardT; ink: string }) {
+  return (
+    <g fontFamily={MONO} fontSize={13} letterSpacing={2} fill={ink} fillOpacity={0.7}>
+      <text x={44} y={H - 34}>{card.back.label}</text>
+      <text x={W - 44} y={H - 34} textAnchor="end">
+        WRAPPED
+      </text>
+    </g>
+  )
+}
+
+/** Light text over a darkened lower third. */
+function FullBleed({ ctx, motif, nameLine }: { ctx: Ctx; motif: Motif; nameLine?: string }) {
+  const { card, ramp, anim, hires } = ctx
+  const spec: FieldSpec = { motif, seed: card.art.seed, ramp, shade: { from: 0.55, to: 0.86, amount: 0.82 } }
+  const line = nameLine ?? card.back.line
+  return (
+    <>
+      <Field spec={spec} hires={hires} anim={anim} />
+      <Meta card={card} ink={LIGHT_INK} anim={anim} />
+      <Readout card={card} ink={LIGHT_INK} x={W - 44} y={100} anchor="end" />
+      <In anim={anim} delay={0.9}>
+        <text x={44} y={620} fontFamily={MONO} fontSize={15} letterSpacing={4} fill={LIGHT_INK} fillOpacity={0.8}>
+          {(card.back.title || '').toUpperCase()}
+        </text>
+      </In>
+      <In anim={anim} delay={1.1}>
+        <Lines lines={wrap(line, nameLine ? 16 : 24, nameLine ? 2 : 4)} x={44} y={nameLine ? 690 : 674} size={nameLine ? 60 : 42} fill={LIGHT_INK} fontWeight={nameLine ? 900 : 800} letterSpacing={-0.8} />
+      </In>
+      <Footer card={card} ink={LIGHT_INK} />
+    </>
+  )
+}
+
+const spaced = (s: string, n = 26) => s.toUpperCase().slice(0, n).replace(/ /g, '\u2003')
+
+/** An inset gradient panel on cream paper, with spaced capitals and hex swatches below. */
+function Framed({ ctx, motif, children }: { ctx: Ctx; motif: Motif; children?: ReactNode }) {
+  const { card, ramp, anim, hires, uid } = ctx
+  const px = 34
+  const py = 34
+  const pw = W - 68
+  const ph = 520
+  const spec: FieldSpec = { motif, seed: card.art.seed, ramp }
+  return (
+    <>
+      <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={PAPER} />
+      <defs>
+        <clipPath id={`${uid}-panel`}>
+          <rect x={px} y={py} width={pw} height={ph} />
+        </clipPath>
+      </defs>
+      <Field spec={spec} x={px} y={py} w={pw} h={ph} bleed={0} hires={hires} anim={anim} clip={`${uid}-panel`} />
+      <Meta card={card} ink={LIGHT_INK} anim={anim} y={py + 36} x0={px + 20} x1={px + pw - 20} />
+      <In anim={anim} kind="a-fade" delay={0.8}>
+        <text x={W / 2} y={py + ph + 34} textAnchor="middle" fontFamily={FONT} fontSize={14} letterSpacing={7} fill={DARK_INK} fontWeight={600}>
+          {spaced(card.back.title || 'Solaris')}
+        </text>
+        <line x1={44} x2={W - 44} y1={py + ph + 48} y2={py + ph + 48} stroke={DARK_INK} strokeOpacity={0.25} />
+      </In>
+      {children ?? (
+        <In anim={anim} delay={1}>
+          <Lines lines={wrap(card.back.line, 26, 3)} x={44} y={py + ph + 98} size={36} fill={DARK_INK} fontWeight={800} letterSpacing={-0.6} />
+        </In>
+      )}
+      <g fontFamily={MONO} fontSize={10.5} letterSpacing={0.8} fill={DARK_INK} fillOpacity={0.6} textAnchor="end">
+        {ramp.stops
+          .slice(1, 6)
+          .reverse()
+          .map((c, i) => (
+            <text key={c} x={W - 44} y={py + ph + 82 + i * 14}>
+              {c.slice(1).toUpperCase()}
+            </text>
+          ))}
+      </g>
+      <Footer card={card} ink={DARK_INK} />
+      <Grain uid={uid} opacity={0.6} />
+    </>
+  )
+}
+
+/** A soft glowing orb in vector form (for the list cards), with the ramp running out to dark. */
+function Orb({ id, cx, cy, r, ramp, anim, delay = 0 }: { id: string; cx: number; cy: number; r: number; ramp: Ramp; anim?: boolean; delay?: number }) {
+  const s = ramp.stops
+  return (
+    <g className={anim ? 'a-orb' : undefined} style={anim ? { transformBox: 'view-box', transformOrigin: `${cx}px ${cy}px`, animationDelay: `${delay.toFixed(2)}s` } : undefined}>
+      <defs>
+        <radialGradient id={id} cx="50%" cy="58%" r="50%" fx="50%" fy="70%">
+          <stop offset="0%" stopColor={s[6]} />
+          <stop offset="28%" stopColor={s[5]} />
+          <stop offset="55%" stopColor={s[4]} />
+          <stop offset="80%" stopColor={s[2]} stopOpacity={0.85} />
+          <stop offset="100%" stopColor={s[1]} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <circle cx={cx} cy={cy} r={r} fill={`url(#${id})`} />
+    </g>
+  )
+}
+
+function ListTitle({ card, anim }: { card: CardT; anim?: boolean }) {
+  return (
+    <>
+      <In anim={anim} delay={0.15}>
+        <text x={44} y={112} fontFamily={MONO} fontSize={15} letterSpacing={4} fill={LIGHT_INK} fillOpacity={0.8}>
+          {(card.back.title || '').toUpperCase()}
+        </text>
+      </In>
+      <In anim={anim} delay={0.3}>
+        <Lines lines={wrap(card.back.line, 26, 2)} x={44} y={160} size={36} fill={LIGHT_INK} fontWeight={800} letterSpacing={-0.6} />
+      </In>
+    </>
+  )
+}
+
+const STATUS_LABEL: Record<string, string> = { done: 'DONE', in_motion: 'IN MOTION', on_the_table: 'ON THE TABLE', evolved: 'EVOLVED' }
+
+function Body({ ctx }: { ctx: Ctx }) {
+  const { card, ramp, anim, hires, uid } = ctx
+  const { art, back } = card
+  const items = back.items as Record<string, unknown>[]
+  const dark = ramp.stops[0]
+  switch (card.type) {
+    case 'cover': {
+      const peak = argmax(art.months)
+      const spec: FieldSpec = {
+        motif: { kind: 'sun', x: 0.25 + (peak / 11) * 0.5, y: 0.3, r: 0.3, sky: 0.7 },
+        seed: art.seed,
+        ramp,
+        shade: { from: 0.58, to: 0.9, amount: 0.85 },
+      }
+      return (
+        <>
+          <Field spec={spec} hires={hires} anim={anim} />
+          {anim && <circle cx={W * (0.25 + (peak / 11) * 0.5)} cy={W * 0.3 * (H / W)} r={170} fill={ramp.stops[6]} className="a-solglow" style={{ transformBox: 'view-box', transformOrigin: `${W * (0.25 + (peak / 11) * 0.5)}px ${H * 0.3}px` }} />}
+          <Meta card={card} ink={LIGHT_INK} anim={anim} />
+          <Readout card={card} ink={LIGHT_INK} x={44} y={100} />
+          <In anim={anim} delay={1.2}>
+            <text x={36} y={738} fontSize={190} fontWeight={900} fill={LIGHT_INK} letterSpacing={-9}>
+              {card.year}
+            </text>
+          </In>
+          <In anim={anim} delay={1.5}>
+            <Lines lines={wrap(back.line, 40, 2)} x={44} y={788} size={22} fill={LIGHT_INK} fillOpacity={0.9} fontWeight={600} />
+          </In>
+          <Footer card={card} ink={LIGHT_INK} />
+        </>
+      )
+    }
+    case 'archetype':
+      return <FullBleed ctx={ctx} motif={{ kind: 'liquid', zoom: 1.35 }} nameLine={String(back.facts.archetype ?? back.line)} />
+    case 'rhythm': {
+      const hours = art.hours ?? []
+      const two = Array.from({ length: 12 }, (_, i) => Math.max(hours[2 * i] ?? 0, hours[2 * i + 1] ?? 0))
+      return <FullBleed ctx={ctx} motif={{ kind: 'bands', values: two }} />
+    }
+    case 'top5': {
+      const spec: FieldSpec = { motif: { kind: 'sun', x: 0.92, y: -0.02, r: 0.3, sky: 0.2 }, seed: art.seed, ramp, shade: { from: 0.12, to: 0.4, amount: 0.9 } }
+      const rows = items.slice(0, 5)
+      const top = Math.max(1, ...rows.map((r) => Number(r.days) || 0))
+      return (
+        <>
+          <Field spec={spec} hires={hires} anim={anim} />
+          <Meta card={card} ink={LIGHT_INK} anim={anim} />
+          <ListTitle card={card} anim={anim} />
+          {rows.map((it, i) => {
+            const y = 300 + i * 112
+            const v = (Number(it.days) || 0) / top
+            return (
+              <In key={i} anim={anim} delay={0.5 + i * 0.18}>
+                <Orb id={`${uid}-o${i}`} cx={96} cy={y - 10} r={24 + v * 30} ramp={ramp} anim={anim} delay={i * 0.6} />
+                <text x={168} y={y - 14} fontFamily={MONO} fontSize={12} letterSpacing={2} fill={LIGHT_INK} fillOpacity={0.6}>
+                  {`N°${i + 1} · ${String(it.days)} DAYS`}
+                </text>
+                <text x={168} y={y + 18} fontSize={30} fontWeight={700} fill={LIGHT_INK}>
+                  {wrap(String(it.name), 24, 1)[0]}
+                </text>
+              </In>
+            )
+          })}
+          <Footer card={card} ink={LIGHT_INK} />
+          <Grain uid={uid} opacity={0.7} />
+        </>
+      )
+    }
+    case 'goals_board': {
+      const spec: FieldSpec = { motif: { kind: 'sun', x: 0.5, y: 1.1, r: 0.34, sky: 0.15 }, seed: art.seed, ramp, shade: { from: 0.0, to: 0.55, amount: 0.0 } }
+      const groups = ['done', 'in_motion', 'on_the_table', 'evolved']
+        .map((st) => ({ st, rows: items.filter((it) => it.status === st) }))
+        .filter((g) => g.rows.length)
+      let y = 260
+      return (
+        <>
+          <Field spec={spec} hires={hires} anim={anim} />
+          <Meta card={card} ink={LIGHT_INK} anim={anim} />
+          <ListTitle card={card} anim={anim} />
+          {groups.map((g, gi) => {
+            const head = y
+            y += 34 + Math.min(4, g.rows.length) * 40 + 22
+            return (
+              <In key={g.st} anim={anim} delay={0.5 + gi * 0.2}>
+                <text x={44} y={head} fontFamily={MONO} fontSize={13} letterSpacing={3} fill={rampColor(ramp, 0.82)}>
+                  {`${String(gi + 1).padStart(2, '0')} — ${STATUS_LABEL[g.st]}`}
+                </text>
+                {g.rows.slice(0, 4).map((r, i) => (
+                  <text key={i} x={44} y={head + 38 + i * 40} fontSize={27} fontWeight={600} fill={LIGHT_INK}>
+                    {wrap(String(r.name), 30, 1)[0]}
+                  </text>
+                ))}
+              </In>
+            )
+          })}
+          <Footer card={card} ink={LIGHT_INK} />
+        </>
+      )
+    }
+    case 'year_in_12':
+      return (
+        <>
+          <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={dark} />
+          <Meta card={card} ink={LIGHT_INK} anim={anim} />
+          <ListTitle card={card} anim={anim} />
+          {items.slice(0, 12).map((it, m) => {
+            const col = m % 4
+            const row = Math.floor(m / 4)
+            const cx = 102 + col * 142
+            const cy = 300 + row * 168
+            const v = art.months[m] ?? 0
+            return (
+              <In key={m} anim={anim} kind="a-fade" delay={0.4 + m * 0.08}>
+                <Orb id={`${uid}-m${m}`} cx={cx} cy={cy} r={20 + v * 46} ramp={ramp} anim={anim} delay={m * 0.4} />
+                <text x={cx} y={cy + 82} textAnchor="middle" fontFamily={MONO} fontSize={12} letterSpacing={2} fill={LIGHT_INK} fillOpacity={0.75}>
+                  {String(it.month).toUpperCase().slice(0, 3)}
+                </text>
+                <text x={cx} y={cy + 100} textAnchor="middle" fontSize={13} fill={LIGHT_INK} fillOpacity={0.55}>
+                  {it.name ? wrap(String(it.name), 16, 1)[0] : '·'}
+                </text>
+              </In>
+            )
+          })}
+          <Footer card={card} ink={LIGHT_INK} />
+          <Grain uid={uid} opacity={0.8} />
+        </>
+      )
+    case 'letter': {
+      const carried = (items as { name: string }[]).map((i) => i.name)
+      return (
+        <Framed ctx={ctx} motif={{ kind: 'sun', x: 0.5, y: 0.8, r: 0.2, sky: 0.9 }}>
+          <In anim={anim} delay={1}>
+            <Lines lines={wrap(back.line, 28, 2)} x={44} y={640} size={30} fill={DARK_INK} fontWeight={800} letterSpacing={-0.5} />
+          </In>
+          {carried.slice(0, 3).map((c, i) => (
+            <In key={i} anim={anim} delay={1.3 + i * 0.2}>
+              <rect x={44} y={712 + i * 36} width={18} height={18} fill="none" stroke={DARK_INK} strokeOpacity={0.6} strokeWidth={1.5} />
+              <text x={74} y={727 + i * 36} fontSize={19} fontWeight={600} fill={DARK_INK}>
+                {wrap(c, 36, 1)[0]}
+              </text>
+            </In>
+          ))}
+        </Framed>
+      )
+    }
+    default: {
+      const kind = CYCLE[card.number % CYCLE.length]
+      const motif = motifFor(kind, card)
+      return card.number % 2 ? <Framed ctx={ctx} motif={motif} /> : <FullBleed ctx={ctx} motif={motif} />
+    }
+  }
+}
+
+function Frame({ bleed, id, children }: { bleed?: boolean; id: string; children: ReactNode }) {
+  const vb = bleed ? `${-BLEED} ${-BLEED} ${W + 2 * BLEED} ${H + 2 * BLEED}` : `0 0 ${W} ${H}`
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" xmlnsXlink="http://www.w3.org/1999/xlink" viewBox={vb} fontFamily={FONT} data-card={id} data-design="solaris">
+      {children}
+    </svg>
+  )
+}
+
+
+export function SolarisFront({ card, bleed, anim, hires }: { card: CardT; bleed?: boolean; anim?: boolean; hires?: boolean }) {
+  const ramp = solarisRamp(card)
+  const uid = `sol-${card.id}${anim ? '-a' : ''}${bleed ? '-b' : ''}`
+  return (
+    <Frame bleed={bleed} id={`front-${card.id}`}>
+      <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={ramp.stops[0]} />
+      <Body ctx={{ card, ramp, anim, hires, uid }} />
+    </Frame>
+  )
+}
+
+export function SolarisBack({ card, bleed }: { card: CardT; bleed?: boolean }) {
+  const { art, back } = card
+  const ramp = solarisRamp(card)
+  const s = ramp.stops
+  const uid = `solb-${card.id}${bleed ? '-b' : ''}`
+  const body = wrap(back.body, 40, 16)
+  return (
+    <Frame bleed={bleed} id={`back-${card.id}`}>
+      <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={s[0]} />
+      <defs>
+        <linearGradient id={`${uid}-bar`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={s[6]} />
+          <stop offset="35%" stopColor={s[4]} />
+          <stop offset="100%" stopColor={s[1]} />
+        </linearGradient>
+      </defs>
+      {art.rings.map((v, m) => {
+        const h = 14 + v * 86
+        return <rect key={m} x={44 + m * 45.2} y={150 - h} width={40} height={h} fill={`url(#${uid}-bar)`} />
+      })}
+      <g fontFamily={MONO} fontSize={9} letterSpacing={0.5} fill={LIGHT_INK} fillOpacity={0.5}>
+        {MONTHS.map((m, i) => (
+          <text key={m} x={64 + i * 45.2} y={168} textAnchor="middle">
+            {m}
+          </text>
+        ))}
+      </g>
+      <text x={44} y={232} fontFamily={MONO} fontSize={15} letterSpacing={4} fill={s[5]}>
+        {(back.title || '').toUpperCase()}
+      </text>
+      <Lines lines={wrap(back.line, 30, 3)} x={44} y={278} size={32} fill={LIGHT_INK} fontWeight={800} />
+      <Lines lines={body} x={44} y={410} size={22} lh={1.45} fill={LIGHT_INK} fillOpacity={0.85} />
+      {card.type === 'cover' && (
+        <Lines
+          lines={wrap('Made only from your AI conversations, so it shows what you talked through with AI, not your whole life.', 56, 3)}
+          x={44}
+          y={770}
+          size={15}
+          fill={LIGHT_INK}
+          fillOpacity={0.55}
+        />
+      )}
+      <g fontFamily={MONO} fontSize={13} letterSpacing={2} fill={LIGHT_INK} fillOpacity={0.6}>
+        <text x={44} y={H - 34}>{back.label}</text>
+        <text x={W - 44} y={H - 34} textAnchor="end">
+          {card.edited ? 'EDITED · ' : ''}SOLARIS · WRAPPED
+        </text>
+      </g>
+      <Grain uid={uid} opacity={0.7} />
+    </Frame>
+  )
+}
+
+/** The cover's sun field alone, without text (the reveal intro draws it full screen). */
+export function SolarisCoverArt({ card, anim }: { card: CardT; anim?: boolean }) {
+  const ramp = solarisRamp(card)
+  const peak = argmax(card.art.months)
+  const spec: FieldSpec = { motif: { kind: 'sun', x: 0.25 + (peak / 11) * 0.5, y: 0.34, r: 0.3, sky: 0.7 }, seed: card.art.seed, ramp }
+  return <Field spec={spec} anim={anim} />
+}

@@ -14,6 +14,7 @@ from app import llm
 from app.models import (
     SENSITIVE_CATEGORIES,
     Chunk,
+    Conversation,
     Message,
     Tag,
     TagCache,
@@ -26,6 +27,9 @@ from app.services import conversations_in_window, get_settings, window_for
 CHUNK_CHARS = 12_000  # about 3,000 tokens
 ASSISTANT_CHARS = 600  # assistant replies are context only; keep them short
 KINDS = {"topic", "goal", "struggle", "skill", "value", "emotion"}
+# A few unusable replies are skipped; more than this fails the stage.
+MAX_SKIPPED = 3
+MAX_SKIPPED_SHARE = 0.1
 SENSITIVITIES = set(SENSITIVE_CATEGORIES) | {"none", "crisis"}
 
 
@@ -131,13 +135,53 @@ async def run(
     results: dict[str, list] = {}
     lock = asyncio.Lock()
 
+    failures: list[dict] = []
+    titles = (
+        {
+            c.id: (c.title or "Untitled", c.started.date().isoformat() if c.started else None)
+            for c in session.exec(
+                select(Conversation).where(Conversation.id.in_({p.conversation_id for p in todo}))
+            ).all()
+        }
+        if todo
+        else {}
+    )
+
     async def one(p: PlannedChunk) -> None:
         nonlocal done
-        async with sem:
-            data = await llm.complete_json(
-                model, "tag", prompts.TAG, {"excerpt": p.text}, usage, max_tokens=1200
-            )
-        items = [c for c in (_clean(i) for i in data.get("items", []) if isinstance(i, dict)) if c]
+        try:
+            async with sem:
+                data = await llm.complete_json(
+                    model,
+                    "tag",
+                    prompts.TAG,
+                    {"excerpt": p.text},
+                    usage,
+                    max_tokens=2000,
+                    allow_partial=True,
+                )
+        except llm.ModelOutputError as exc:
+            # One bad reply should not throw away the whole stage. Record it and go on;
+            # it is not cached, so the next run retries just this chunk.
+            title, day = titles.get(p.conversation_id, ("Untitled", None))
+            async with lock:
+                failures.append(
+                    {
+                        "conversation": title,
+                        "date": day,
+                        "messages": f"{p.first_position}-{p.last_position}",
+                        **exc.details,
+                    }
+                )
+                done += 1
+            await progress(done, len(planned))
+            return
+        raw = data.get("items", [])
+        items = (
+            [c for c in (_clean(i) for i in raw if isinstance(i, dict)) if c]
+            if isinstance(raw, list)
+            else []
+        )
         async with lock:
             results[p.content_hash] = items
             session.merge(TagCache(content_hash=p.content_hash, model=model, items=items))
@@ -147,6 +191,19 @@ async def run(
 
     await asyncio.gather(*(one(p) for p in todo))
     cached.update(results)
+
+    if failures and len(failures) > max(MAX_SKIPPED, len(todo) * MAX_SKIPPED_SHARE):
+        raise llm.ModelOutputError(
+            f"tag: {len(failures)} of {len(todo)} excerpts got an unusable reply from {model}. "
+            f"First error: {failures[0].get('error')}",
+            {
+                "task": "tag",
+                "model": model,
+                "failed_chunks": len(failures),
+                "total_chunks": len(todo),
+                "failures": failures[:20],
+            },
+        )
 
     n_tags = 0
     for p in planned:
@@ -163,4 +220,12 @@ async def run(
             session.add(Tag(chunk_id=chunk.id, **item))
             n_tags += 1
     session.commit()
-    return {"chunks": len(planned), "cached": len(planned) - len(todo), "tags": n_tags}
+    out = {"chunks": len(planned), "cached": len(planned) - len(todo), "tags": n_tags}
+    if failures:
+        out["skipped"] = len(failures)
+        out["_details"] = {
+            "warning": f"{len(failures)} of {len(todo)} excerpts were skipped because the model "
+            "reply could not be used. They will be retried on the next run.",
+            "failures": failures[:20],
+        }
+    return out
