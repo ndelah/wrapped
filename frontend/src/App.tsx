@@ -45,13 +45,13 @@ export default function App() {
           Wrapped
         </a>
         <a href="#/" className={route.name === 'setup' ? 'active' : ''}>
-          Make
+          Home
         </a>
         <a href="#/shelf" className={route.name === 'shelf' || route.name === 'set' ? 'active' : ''}>
           Shelf
         </a>
       </nav>
-      {route.name === 'setup' && <Setup onDone={(y, m) => go(setPath('reveal', y, m))} />}
+      {route.name === 'setup' && <Setup onDone={(y, m) => go(setPath('reveal', y, m))} onOpenSet={(y, m) => go(setPath('set', y, m))} />}
       {route.name === 'shelf' && <Shelf onOpen={(y, m) => go(setPath('set', y, m))} onSetup={() => go('/')} />}
       {route.name === 'set' && (
         <SetView key={`${route.year}-${route.mode}`} year={route.year} mode={route.mode} onReveal={() => go(setPath('reveal', route.year, route.mode))} onOpen={(m) => go(setPath('set', route.year, m))} />
