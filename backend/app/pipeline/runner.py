@@ -119,6 +119,7 @@ def status(session: Session) -> dict:
 TAG_OVERHEAD_IN, TAG_OUT = 700, 350
 THREADS_GUESS, THREAD_IN, THREAD_OUT = 30, 2500, 300
 CARDS, CARD_IN, CARD_OUT, CHECK_IN, CHECK_OUT = 16, 1500, 400, 900, 150
+FUN_CARDS, FUN_EXTRA_IN, FUN_EXTRA_OUT = 58, 22000, 5000
 
 
 def estimate(session: Session) -> dict:
@@ -134,6 +135,10 @@ def estimate(session: Session) -> dict:
     new = [p for p in planned if p.content_hash not in cached]
     tag_in = sum(p.tokens for p in new) + TAG_OVERHEAD_IN * len(new)
     tag_out = TAG_OUT * len(new)
+    fun = settings.mode == "fun"
+    # The fun set has about 58 cards plus four picking calls (questions, life, story, archetype).
+    cards = FUN_CARDS if fun else CARDS
+    extra_in, extra_out = (FUN_EXTRA_IN, FUN_EXTRA_OUT) if fun else (0, 0)
     stages = {
         "tag": (settings.model_tag, tag_in, tag_out),
         "year": (
@@ -141,8 +146,12 @@ def estimate(session: Session) -> dict:
             THREADS_GUESS * (THREAD_IN + 250) + 4000 + 3000,  # + memory and project notes
             THREADS_GUESS * THREAD_OUT + 2000,
         ),
-        "story": (settings.model_story, CARDS * CARD_IN, CARDS * CARD_OUT),
-        "check": (settings.model_tag, CARDS * CHECK_IN, CARDS * CHECK_OUT),
+        "story": (
+            settings.model_story,
+            cards * CARD_IN + extra_in,
+            cards * CARD_OUT + extra_out,
+        ),
+        "check": (settings.model_tag, cards * CHECK_IN, cards * CHECK_OUT),
     }
     rows = []
     total: float | None = 0.0
