@@ -29,7 +29,7 @@ export function Shelf({ onOpen, onSetup }: { onOpen: (year: number, mode: Mode) 
       <div className="shelf">
         {sets?.map((s) => (
           <button key={`${s.year}-${s.mode}`} className="shelf-item" onClick={() => onOpen(s.year, s.mode)}>
-            {s.cover ? <CardFront card={s.cover} design={design} /> : <div className="placeholder">{s.year}</div>}
+            {s.cover ? <CardFront card={s.cover} live design={design} /> : <div className="placeholder">{s.year}</div>}
             <span>
               <b>{s.year}</b> · {s.mode === 'fun' ? 'Fun' : 'Goals'} · {s.cards} cards
             </span>
