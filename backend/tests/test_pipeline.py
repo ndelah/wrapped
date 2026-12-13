@@ -336,3 +336,35 @@ def test_fun_stats_helpers():
     }
     assert fs.delegation(["Write me a poem", "Why is the sky blue"])["teach_me"] == 1
     assert fs.caps_and_bangs(["WHY IS THIS BROKEN", "ok!!!"])["longest_bang_run"] == 3
+
+
+def test_remove_duplicate_import_keeps_data(client, exports):
+    client.patch("/api/settings", json={"year": 2026})
+    _upload(client, exports)
+    before = client.get("/api/health").json()["conversations"]
+    _upload(client, exports)  # same files again: the newer imports now hold the conversations
+    imports = client.get("/api/imports").json()["imports"]
+    assert all(b["duplicate"] for b in imports)
+    newest = imports[0]
+    assert newest["held"]["conversations"] > 0
+    r = client.delete(f"/api/imports/{newest['id']}")
+    assert r.status_code == 200, r.text
+    assert r.json()["kept"] > 0 and r.json()["deleted_conversations"] == 0
+    assert client.get("/api/health").json()["conversations"] == before
+    left = client.get("/api/imports").json()["imports"]
+    assert len(left) == len(imports) - 1
+    assert sum(b["held"]["conversations"] for b in left) == before
+
+
+def test_remove_import_deletes_its_data(client, exports):
+    client.patch("/api/settings", json={"year": 2026})
+    _upload(client, exports)
+    client.post("/api/pipeline/run", json={})
+    _wait(client)
+    imports = client.get("/api/imports").json()["imports"]
+    for b in imports:
+        r = client.delete(f"/api/imports/{b['id']}")
+        assert r.status_code == 200, r.text
+    assert client.get("/api/health").json()["conversations"] == 0
+    assert client.get("/api/imports").json()["imports"] == []
+    assert client.delete("/api/imports/9999").status_code == 404

@@ -72,6 +72,74 @@ def _upsert(session: Session, nc: NormConversation, batch_id: int | None) -> int
     return int(is_new)
 
 
+def batch_holdings(session: Session) -> dict[int, dict[str, int]]:
+    """How many conversations and notes each import currently holds.
+
+    Importing the same export again moves its conversations to the newer import, so an
+    older copy can end up holding nothing.
+    """
+    held: dict[int, dict[str, int]] = defaultdict(lambda: {"conversations": 0, "notes": 0})
+    for bid in session.exec(select(Conversation.batch_id)).all():
+        if bid is not None:
+            held[bid]["conversations"] += 1
+    for bid in session.exec(select(ContextDoc.batch_id)).all():
+        if bid is not None:
+            held[bid]["notes"] += 1
+    return held
+
+
+def remove_import(session: Session, batch_id: int) -> dict:
+    """Remove one import.
+
+    If another import of the same file and source exists (a duplicate), its conversations and
+    notes are handed to that one and kept. Otherwise they are deleted, with everything derived
+    from them (messages, chunks, tags, evidence). Card sets already made are kept.
+    """
+    from app.models import Chunk, Tag, ThreadEvidence
+
+    batch = session.get(ImportBatch, batch_id)
+    if batch is None:
+        raise KeyError(batch_id)
+    twin = session.exec(
+        select(ImportBatch)
+        .where(
+            ImportBatch.id != batch_id,
+            ImportBatch.source == batch.source,
+            ImportBatch.file_name == batch.file_name,
+        )
+        .order_by(ImportBatch.id.desc())
+    ).first()
+    convs = session.exec(select(Conversation).where(Conversation.batch_id == batch_id)).all()
+    docs = session.exec(select(ContextDoc).where(ContextDoc.batch_id == batch_id)).all()
+    if twin is not None:
+        for row in (*convs, *docs):
+            row.batch_id = twin.id
+            session.add(row)
+        session.delete(batch)
+        session.commit()
+        return {"kept": len(convs) + len(docs), "deleted_conversations": 0, "deleted_notes": 0}
+    conv_ids = [c.id for c in convs]
+    for i in range(0, len(conv_ids), 500):
+        part = conv_ids[i : i + 500]
+        chunk_ids = session.exec(select(Chunk.id).where(Chunk.conversation_id.in_(part))).all()
+        for j in range(0, len(chunk_ids), 500):
+            cpart = chunk_ids[j : j + 500]
+            tag_ids = session.exec(select(Tag.id).where(Tag.chunk_id.in_(cpart))).all()
+            for k in range(0, len(tag_ids), 500):
+                session.exec(
+                    delete(ThreadEvidence).where(ThreadEvidence.tag_id.in_(tag_ids[k : k + 500]))
+                )
+            session.exec(delete(Tag).where(Tag.chunk_id.in_(cpart)))
+        session.exec(delete(ThreadEvidence).where(ThreadEvidence.conversation_id.in_(part)))
+        session.exec(delete(Chunk).where(Chunk.conversation_id.in_(part)))
+        session.exec(delete(Message).where(Message.conversation_id.in_(part)))
+        session.exec(delete(Conversation).where(Conversation.id.in_(part)))
+    session.exec(delete(ContextDoc).where(ContextDoc.batch_id == batch_id))
+    session.delete(batch)
+    session.commit()
+    return {"kept": 0, "deleted_conversations": len(convs), "deleted_notes": len(docs)}
+
+
 # Words in a memory or project title that hint at a sensitive category. Titles only: the
 # notes themselves are never shown, and a sensitive note is left out of the year model
 # unless that category is switched on.

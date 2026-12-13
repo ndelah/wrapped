@@ -46,6 +46,15 @@ export type ImportBatch = {
   new_conversations: number
   projects?: number
   memories?: number
+  held?: { conversations: number; notes: number }
+  duplicate?: boolean
+}
+
+export type RemoveResult = {
+  kept: number
+  deleted_conversations: number
+  deleted_notes: number
+  stats: Stats
 }
 
 export type UploadResult = {
@@ -196,6 +205,7 @@ export const api = {
     files.forEach((f) => fd.append('files', f))
     return call<UploadResult>('/imports', { method: 'POST', body: fd })
   },
+  removeImport: (id: number) => call<RemoveResult>(`/imports/${id}`, json('DELETE')),
   demo: () => call<{ stats: Stats }>('/demo', json('POST')),
   wipe: () => call<{ ok: boolean }>('/data', json('DELETE')),
   stats: () => call<Stats>('/stats'),
