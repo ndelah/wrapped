@@ -2,7 +2,7 @@
 // technical typography, like a series of club or observatory posters. Two layouts: full bleed
 // (light text over a darkened lower third) and framed (an inset panel on cream paper, spaced
 // capitals below). Same card data as the generative design; only the drawing differs.
-import type { CSSProperties, ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { Card as CardT } from '../api'
 import { H, W } from '../art/Art'
 import { grainPattern, rampColor, renderField, solarisRamp, type FieldSpec, type Motif, type Ramp } from '../art/solaris'
@@ -71,20 +71,133 @@ function motifFor(kind: Motif['kind'], card: CardT): Motif {
   }
 }
 
+/** True inside a card that should loop its light (app views only; exports stay still). */
+const LiveCtx = createContext(false)
+
+const origin = (x: number, y: number): CSSProperties => ({ transformBox: 'view-box', transformOrigin: `${x}px ${y}px` })
+const delay = (s: number): CSSProperties => ({ animationDelay: `${s.toFixed(2)}s` })
+
+/**
+ * Looping light over a gradient field, drawn from the same motif: suns pulse and send out
+ * ripples, eclipse and arc rims carry a travelling highlight, light bands swell like an
+ * equaliser, liquid fields flow, rays shimmer. Transforms and opacity only, so it stays cheap.
+ */
+function Live({ spec, href, x, y, w, h, bleed, uid }: { spec: FieldSpec; href: string; x: number; y: number; w: number; h: number; bleed: number; uid: string }) {
+  const s = spec.ramp.stops
+  const m = spec.motif
+  const phase = (spec.seed % 97) / 97 // so a grid of cards does not pulse in step
+  const P = (u: number, v: number) => [x + u * w, y + v * w] as const // field units: v is in widths
+  const A = h / w
+  const img = (cls: string, o: CSSProperties, opacity: number) => (
+    <image className={cls} href={href} x={x - bleed} y={y - bleed} width={w + 2 * bleed} height={h + 2 * bleed} preserveAspectRatio="none" opacity={opacity} style={{ ...o, mixBlendMode: 'screen', ...delay(-phase * 10) }} />
+  )
+  const glow = (cx: number, cy: number, r: number, k = 0) => (
+    <g key={`g${k}`}>
+      <defs>
+        <radialGradient id={`${uid}-lg${k}`}>
+          <stop offset="0%" stopColor={s[6]} stopOpacity={0.9} />
+          <stop offset="35%" stopColor={s[5]} stopOpacity={0.45} />
+          <stop offset="100%" stopColor={s[4]} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <circle className="l-glow" cx={cx} cy={cy} r={r} fill={`url(#${uid}-lg${k})`} style={{ ...origin(cx, cy), ...delay(-phase * 4.5 - k * 1.3), mixBlendMode: 'screen' }} />
+    </g>
+  )
+  const ring = (cx: number, cy: number, r: number, k: number, dir = 1) => {
+    const c = 2 * Math.PI * r
+    return (
+      <g key={`r${k}`} className={dir > 0 ? 'l-ring' : 'l-ring rev'} style={{ ...origin(cx, cy), ...delay(-phase * 16 - k * 3) }}>
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke={s[5]} strokeOpacity={0.3} strokeWidth={30} strokeDasharray={`${c * 0.16} ${c * 0.84}`} strokeLinecap="round" style={{ mixBlendMode: 'screen' }} />
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke={s[6]} strokeOpacity={1} strokeWidth={7} strokeDasharray={`${c * 0.1} ${c * 0.9}`} strokeLinecap="round" style={{ mixBlendMode: 'screen' }} />
+      </g>
+    )
+  }
+  const ripples = (cx: number, cy: number, r: number) =>
+    [0, 1, 2].map((k) => (
+      <circle key={`w${k}`} className="l-ripple" cx={cx} cy={cy} r={r} fill="none" stroke={s[6]} strokeWidth={3} style={{ ...origin(cx, cy), ...delay(-phase * 6 - k * 2), mixBlendMode: 'screen' }} />
+    ))
+  switch (m.kind) {
+    case 'sun': {
+      const [cx, cy] = P(m.x, m.y)
+      const r = m.r * w
+      return <>{glow(cx, cy, r * 1.9)}{ripples(cx, cy, r * 0.9)}</>
+    }
+    case 'eclipse': {
+      const R = (m.r ?? 0.6) * w
+      const [ax, ay] = P(0.5, -0.14)
+      const [bx, by] = P(0.5, A + 0.14)
+      return <>{ring(ax, ay, R, 0)}{ring(bx, by, R, 1, -1)}{glow(x + w / 2, y + h / 2, w * 0.45)}</>
+    }
+    case 'arcs': {
+      const [ax, ay] = P(1.55, 0.3)
+      const [bx, by] = P(-0.55, A - 0.3)
+      return <>{ring(ax, ay, 0.95 * w, 0, -1)}{ring(bx, by, 0.95 * w, 1)}</>
+    }
+    case 'bands':
+      return (
+        <>
+          {img('l-bandsglow', origin(x + w / 2, y + h), 0.35)}
+          <defs>
+            <linearGradient id={`${uid}-shaft`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={s[6]} stopOpacity={0} />
+              <stop offset="50%" stopColor={s[6]} stopOpacity={0.5} />
+              <stop offset="100%" stopColor={s[6]} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <rect className="l-shaft" x={x - w * 0.12} y={y} width={w * 0.12} height={h} fill={`url(#${uid}-shaft)`} style={{ mixBlendMode: 'screen', ...delay(-phase * 9) }} />
+        </>
+      )
+    case 'liquid':
+      return img('l-liquid2', origin(x + w / 2, y + h / 2), 0.45)
+    case 'rays': {
+      const [cx, cy] = P(0.5, A * 0.86)
+      const rd = (m.dome ?? 0.42) * w
+      return <>{img('l-rays', origin(cx, cy), 0.55)}{glow(cx, cy - rd, rd * 0.9)}{ripples(cx, cy, rd * 1.02)}</>
+    }
+  }
+}
+
+const FIELD_MOTION: Record<Motif['kind'], string> = { sun: 'l-breathe', eclipse: 'l-breathe', arcs: 'l-breathe', bands: 'l-bands', liquid: 'l-liquid', rays: 'l-breathe' }
+
 /** The gradient field as an embedded image, `w` x `h` units at (x, y), plus bleed. */
 function Field({ spec, x = 0, y = 0, w = W, h = H, bleed = BLEED, hires, anim, clip }: { spec: FieldSpec; x?: number; y?: number; w?: number; h?: number; bleed?: number; hires?: boolean; anim?: boolean; clip?: string }) {
+  const live = useContext(LiveCtx)
   const href = renderField(spec, w, h, bleed, hires ? 1.45 : 1)
-  const style: CSSProperties | undefined = anim ? { transformBox: 'view-box', transformOrigin: `${x + w / 2}px ${y + h / 2}px` } : undefined
+  const motion = live ? FIELD_MOTION[spec.motif.kind] : anim ? 'a-sol' : undefined
+  const center = spec.motif.kind === 'bands' ? origin(x + w / 2, y + h) : origin(x + w / 2, y + h / 2)
+  const uid = `lv-${spec.seed}-${Math.round(x)}-${Math.round(w)}-${spec.motif.kind}`
   return (
     <g clipPath={clip ? `url(#${clip})` : undefined}>
-      <g className={anim ? 'a-sol' : undefined} style={style}>
+      <g className={motion} style={motion ? { ...center, ...(live ? delay(-((spec.seed % 89) / 89) * 12) : {}) } : undefined}>
         <image href={href} x={x - bleed} y={y - bleed} width={w + 2 * bleed} height={h + 2 * bleed} preserveAspectRatio="none" />
+      </g>
+      {live && <Live spec={spec} href={href} x={x} y={y} w={w} h={h} bleed={bleed} uid={uid} />}
+    </g>
+  )
+}
+
+/** A slow foil sweep across the whole card, plus a flicker in the film grain. */
+function Shine({ uid, seed }: { uid: string; seed: number }) {
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <linearGradient id={`${uid}-shine`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#fff6ea" stopOpacity={0} />
+          <stop offset="45%" stopColor="#fff6ea" stopOpacity={0.05} />
+          <stop offset="50%" stopColor="#fff6ea" stopOpacity={0.22} />
+          <stop offset="55%" stopColor="#fff6ea" stopOpacity={0.05} />
+          <stop offset="100%" stopColor="#fff6ea" stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      <g transform={`rotate(18 ${W / 2} ${H / 2})`}>
+        <rect className="l-shine" x={-W * 0.6} y={-H * 0.4} width={W * 0.6} height={H * 1.8} fill={`url(#${uid}-shine)`} style={{ mixBlendMode: 'screen', ...delay(-((seed % 53) / 53) * 9) }} />
       </g>
     </g>
   )
 }
 
 function Grain({ uid, opacity = 1 }: { uid: string; opacity?: number }) {
+  const live = useContext(LiveCtx)
   const tile = grainPattern()
   if (!tile) return null
   return (
@@ -94,7 +207,9 @@ function Grain({ uid, opacity = 1 }: { uid: string; opacity?: number }) {
           <image href={tile} width={120} height={120} />
         </pattern>
       </defs>
-      <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={`url(#${uid}-grain)`} opacity={opacity} />
+      <g className={live ? 'l-grain' : undefined}>
+        <rect x={-BLEED - 60} y={-BLEED - 60} width={W + 2 * BLEED + 120} height={H + 2 * BLEED + 120} fill={`url(#${uid}-grain)`} opacity={opacity} />
+      </g>
     </>
   )
 }
@@ -215,9 +330,10 @@ function Framed({ ctx, motif, children }: { ctx: Ctx; motif: Motif; children?: R
 
 /** A soft glowing orb in vector form (for the list cards), with the ramp running out to dark. */
 function Orb({ id, cx, cy, r, ramp, anim, delay = 0 }: { id: string; cx: number; cy: number; r: number; ramp: Ramp; anim?: boolean; delay?: number }) {
+  const live = useContext(LiveCtx)
   const s = ramp.stops
   return (
-    <g className={anim ? 'a-orb' : undefined} style={anim ? { transformBox: 'view-box', transformOrigin: `${cx}px ${cy}px`, animationDelay: `${delay.toFixed(2)}s` } : undefined}>
+    <g className={anim || live ? 'a-orb' : undefined} style={anim || live ? { transformBox: 'view-box', transformOrigin: `${cx}px ${cy}px`, animationDelay: `${delay.toFixed(2)}s` } : undefined}>
       <defs>
         <radialGradient id={id} cx="50%" cy="58%" r="50%" fx="50%" fy="70%">
           <stop offset="0%" stopColor={s[6]} />
@@ -250,6 +366,7 @@ function ListTitle({ card, anim }: { card: CardT; anim?: boolean }) {
 const STATUS_LABEL: Record<string, string> = { done: 'DONE', in_motion: 'IN MOTION', on_the_table: 'ON THE TABLE', evolved: 'EVOLVED' }
 
 function Body({ ctx }: { ctx: Ctx }) {
+  const live = useContext(LiveCtx)
   const { card, ramp, anim, hires, uid } = ctx
   const { art, back } = card
   const items = back.items as Record<string, unknown>[]
@@ -266,7 +383,7 @@ function Body({ ctx }: { ctx: Ctx }) {
       return (
         <>
           <Field spec={spec} hires={hires} anim={anim} />
-          {anim && <circle cx={W * (0.25 + (peak / 11) * 0.5)} cy={W * 0.3 * (H / W)} r={170} fill={ramp.stops[6]} className="a-solglow" style={{ transformBox: 'view-box', transformOrigin: `${W * (0.25 + (peak / 11) * 0.5)}px ${H * 0.3}px` }} />}
+          {anim && !live && <circle cx={W * (0.25 + (peak / 11) * 0.5)} cy={W * 0.3 * (H / W)} r={170} fill={ramp.stops[6]} className="a-solglow" style={{ transformBox: 'view-box', transformOrigin: `${W * (0.25 + (peak / 11) * 0.5)}px ${H * 0.3}px` }} />}
           <Meta card={card} ink={LIGHT_INK} anim={anim} />
           <Readout card={card} ink={LIGHT_INK} x={44} y={100} />
           <In anim={anim} delay={1.2}>
@@ -547,24 +664,35 @@ function Body({ ctx }: { ctx: Ctx }) {
   }
 }
 
-function Frame({ bleed, id, children }: { bleed?: boolean; id: string; children: ReactNode }) {
+function Frame({ bleed, id, live, children }: { bleed?: boolean; id: string; live?: boolean; children: ReactNode }) {
   const vb = bleed ? `${-BLEED} ${-BLEED} ${W + 2 * BLEED} ${H + 2 * BLEED}` : `0 0 ${W} ${H}`
+  const ref = useRef<SVGSVGElement>(null)
+  // Looping cards pause while scrolled out of view, so a full grid stays light.
+  useEffect(() => {
+    const el = ref.current
+    if (!live || !el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => el.classList.toggle('offscreen', !e.isIntersecting))
+    io.observe(el)
+    return () => io.disconnect()
+  }, [live])
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" xmlnsXlink="http://www.w3.org/1999/xlink" viewBox={vb} fontFamily={FONT} data-card={id} data-design="solaris">
+    <svg ref={ref} xmlns="http://www.w3.org/2000/svg" xmlnsXlink="http://www.w3.org/1999/xlink" viewBox={vb} fontFamily={FONT} data-card={id} data-design="solaris" className={live ? 'live' : undefined}>
       {children}
     </svg>
   )
 }
 
-
-export function SolarisFront({ card, bleed, anim, hires }: { card: CardT; bleed?: boolean; anim?: boolean; hires?: boolean }) {
+export function SolarisFront({ card, bleed, anim, hires, live }: { card: CardT; bleed?: boolean; anim?: boolean; hires?: boolean; live?: boolean }) {
   const ramp = solarisRamp(card)
-  const uid = `sol-${card.id}${anim ? '-a' : ''}${bleed ? '-b' : ''}`
+  const uid = `sol-${card.id}${anim ? '-a' : ''}${bleed ? '-b' : ''}${live ? '-l' : ''}`
   return (
-    <Frame bleed={bleed} id={`front-${card.id}`}>
-      <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={ramp.stops[0]} />
-      <Body ctx={{ card, ramp, anim, hires, uid }} />
-    </Frame>
+    <LiveCtx.Provider value={!!live}>
+      <Frame bleed={bleed} id={`front-${card.id}`} live={live}>
+        <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={ramp.stops[0]} />
+        <Body ctx={{ card, ramp, anim, hires, uid }} />
+        {live && <Shine uid={uid} seed={card.art.seed} />}
+      </Frame>
+    </LiveCtx.Provider>
   )
 }
 
@@ -622,9 +750,13 @@ export function SolarisBack({ card, bleed }: { card: CardT; bleed?: boolean }) {
 }
 
 /** The cover's sun field alone, without text (the reveal intro draws it full screen). */
-export function SolarisCoverArt({ card, anim }: { card: CardT; anim?: boolean }) {
+export function SolarisCoverArt({ card, anim, live }: { card: CardT; anim?: boolean; live?: boolean }) {
   const ramp = solarisRamp(card)
   const peak = argmax(card.art.months)
   const spec: FieldSpec = { motif: { kind: 'sun', x: 0.25 + (peak / 11) * 0.5, y: 0.34, r: 0.3, sky: 0.7 }, seed: card.art.seed, ramp }
-  return <Field spec={spec} anim={anim} />
+  return (
+    <LiveCtx.Provider value={!!live}>
+      <Field spec={spec} anim={anim} />
+    </LiveCtx.Provider>
+  )
 }

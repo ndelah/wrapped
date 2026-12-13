@@ -36,3 +36,9 @@ def test_spa_fallback(client):
     assert "wrapped" in client.get("/").text
     assert "wrapped" in client.get("/shelf/2026").text
     assert client.get("/api/nope").status_code == 404
+
+
+def test_index_is_not_cached(client):
+    r = client.get("/set/2026/fun")
+    assert r.status_code == 200 and "wrapped" in r.text
+    assert r.headers["cache-control"] == "no-cache"

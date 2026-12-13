@@ -36,7 +36,9 @@ def create_app() -> FastAPI:
             candidate = (static_dir / path).resolve()
             if path and candidate.is_file() and candidate.is_relative_to(static_dir):
                 return FileResponse(candidate)
-            return FileResponse(static_dir / "index.html")
+            # index.html names the hashed asset files of the current build: never cache it,
+            # so a rebuilt image is picked up on the next load.
+            return FileResponse(static_dir / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
 

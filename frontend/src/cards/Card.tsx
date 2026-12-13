@@ -248,8 +248,9 @@ function FrontBody({ card, uid, anim }: { card: CardT; uid: string; anim?: boole
   }
 }
 
-export function CardFront({ card, bleed, anim, hires, design = getDesign() }: { card: CardT; bleed?: boolean; anim?: boolean; hires?: boolean; design?: Design }) {
-  if (design === 'solaris') return <SolarisFront card={card} bleed={bleed} anim={anim} hires={hires} />
+/** `live` loops the art's light (Solaris) in the app; leave it off for anything exported. */
+export function CardFront({ card, bleed, anim, hires, live, design = getDesign() }: { card: CardT; bleed?: boolean; anim?: boolean; hires?: boolean; live?: boolean; design?: Design }) {
+  if (design === 'solaris') return <SolarisFront card={card} bleed={bleed} anim={anim} hires={hires} live={live} />
   const p = card.art.palette
   const uid = `holo-${card.id}${anim ? '-a' : ''}`
   return (

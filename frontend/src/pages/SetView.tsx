@@ -97,7 +97,7 @@ export function SetView({ year, mode, onReveal, onOpen }: { year: number; mode: 
             onMouseEnter={() => setHover(c.id)}
             onMouseLeave={() => setHover((h) => (h === c.id ? null : h))}
           >
-            <CardFront key={`${design}-${hover === c.id ? 'a' : 's'}`} card={c} anim={hover === c.id} design={design} />
+            <CardFront key={`${design}-${hover === c.id ? 'a' : 's'}`} card={c} anim={hover === c.id} live design={design} />
             {c.hidden && <span className="badge">Hidden</span>}
             {c.edited && !c.hidden && <span className="badge">Edited</span>}
           </button>
@@ -136,7 +136,7 @@ function Detail({ card, onClose, onChange }: { card: Card; onClose: () => void; 
           </button>
         </div>
         <div className="faces">
-          <CardFront key={design} card={card} anim design={design} />
+          <CardFront key={design} card={card} anim live design={design} />
           <CardBack card={card} design={design} />
         </div>
         {error && <p className="error">{error}</p>}
