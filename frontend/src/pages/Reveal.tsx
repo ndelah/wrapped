@@ -71,7 +71,7 @@ export function Reveal({ year, mode = 'goals', onExit }: { year: number; mode?: 
           <motion.div key="intro" className="reveal-intro" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.08 }} onClick={() => go(1)}>
             {cover && (
               <svg viewBox="0 0 630 880" className="intro-art" preserveAspectRatio="xMidYMid slice">
-                {design === 'solaris' ? <SolarisCoverArt card={cover} anim /> : <Flow art={cover.art} anim unfold={3.2} />}
+                {design === 'solaris' ? <SolarisCoverArt card={cover} anim live /> : <Flow art={cover.art} anim unfold={3.2} />}
               </svg>
             )}
             <div className="intro-text" style={cover ? ((design === 'solaris' ? ({ color: '#fff6ea', '--halo': 'rgba(18, 6, 28, 0.38)', textShadow: '0 4px 40px rgba(18, 6, 28, 0.45)' } as React.CSSProperties) : { color: cover.art.palette.ink, '--halo': cover.art.palette.bg }) as React.CSSProperties) : undefined}>
@@ -93,7 +93,7 @@ export function Reveal({ year, mode = 'goals', onExit }: { year: number; mode?: 
           >
             <div className={`flip ${flipped ? 'flipped' : ''} ${card.type === 'archetype' ? 'holo' : ''}`} onClick={() => setFlipped((f) => !f)}>
               <div className="face front">
-                <CardFront card={card} anim design={design} />
+                <CardFront card={card} anim live design={design} />
               </div>
               <div className="face back">
                 <CardBack card={card} design={design} />
