@@ -59,6 +59,13 @@ button.chip:hover:not(:disabled) { box-shadow: none; border-color: var(--ember);
 .segmented button { background: transparent; color: var(--muted); border: 0; padding: 6px 14px; font-weight: 500; }
 .segmented button:hover:not(:disabled) { box-shadow: none; color: #fff6ea; }
 .segmented button.on { background: var(--dusk); color: #120403; font-weight: 700; }
+.mode-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.mode-pick .mode-option { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; background: var(--field); color: var(--soft); border: 1px solid #33283d; border-radius: 14px; padding: 14px 16px; font-weight: 400; }
+.mode-pick .mode-option b { font-size: 15px; color: #fff6ea; }
+.mode-pick .mode-option span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.mode-pick .mode-option:hover:not(:disabled) { box-shadow: none; border-color: var(--ember); }
+.mode-pick .mode-option.on { border-color: transparent; background: linear-gradient(var(--field), var(--field)) padding-box, var(--dusk) border-box; border: 2px solid transparent; box-shadow: 0 0 28px rgba(255, 106, 43, 0.25); }
+.pagehead .segmented { margin-top: 10px; }
 .row-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
 .row-actions.center { justify-content: center; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

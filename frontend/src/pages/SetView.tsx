@@ -1,22 +1,25 @@
 import { useEffect, useState } from 'react'
-import { api, type Card, type Sources } from '../api'
+import { api, MODES, type Card, type Mode, type ShelfEntry, type Sources } from '../api'
 import { CardBack, CardFront } from '../cards/Card'
 import { download, exportPdf, fileName, storyPng } from '../cards/export'
 import { DESIGNS, setDesign, useDesign } from '../design'
 
 const STATUS: Record<string, string> = { done: 'done', in_motion: 'in motion', on_the_table: 'still on the table', evolved: 'evolved' }
 
-export function SetView({ year, onReveal }: { year: number; onReveal: () => void }) {
+export function SetView({ year, mode, onReveal, onOpen }: { year: number; mode: Mode; onReveal: () => void; onOpen: (mode: Mode) => void }) {
   const [cards, setCards] = useState<Card[] | null>(null)
   const [open, setOpen] = useState<Card | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [hover, setHover] = useState<number | null>(null)
+  const [shelf, setShelf] = useState<ShelfEntry[]>([])
   const design = useDesign()
 
   useEffect(() => {
-    api.set(year).then(setCards).catch((e: Error) => setError(e.message))
-  }, [year])
+    api.set(year, mode).then(setCards).catch((e: Error) => setError(e.message))
+    api.shelf().then(setShelf).catch(() => {})
+  }, [year, mode])
+  const sets = new Set(shelf.filter((s) => s.year === year).map((s) => s.mode))
 
   const replace = (c: Card) => {
     setCards((cs) => cs?.map((x) => (x.id === c.id ? c : x)) ?? null)
@@ -43,8 +46,17 @@ export function SetView({ year, onReveal }: { year: number; onReveal: () => void
     <main className="page wide">
       <header className="pagehead row">
         <div>
-          <p className="eyebrow">Your set</p>
+          <p className="eyebrow">{mode === 'fun' ? 'Your year in conversations' : 'Your goals set'}</p>
           <h1>{year}</h1>
+          {sets.size > 1 && (
+            <div className="segmented" role="radiogroup" aria-label="Set">
+              {MODES.filter((m) => sets.has(m.id)).map((m) => (
+                <button key={m.id} role="radio" aria-checked={mode === m.id} className={mode === m.id ? 'on' : ''} title={m.blurb} onClick={() => onOpen(m.id)}>
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          )}
           <p className="lede">
             {visible.length} of {cards.length} cards shown. Open a card to edit it, hide it, or see why it says what it says.
           </p>
@@ -69,7 +81,7 @@ export function SetView({ year, onReveal }: { year: number; onReveal: () => void
           >
             {busy === 'png' ? 'Rendering…' : 'Story images (9:16)'}
           </button>
-          <button className="ghost" disabled={!!busy} onClick={() => run('pdf', () => exportPdf(year, cards))}>
+          <button className="ghost" disabled={!!busy} onClick={() => run('pdf', () => exportPdf(year, cards, mode))}>
             {busy === 'pdf' ? 'Building PDF…' : 'Print PDF'}
           </button>
         </div>

@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { api, type Card } from '../api'
+import { api, type Card, type Mode } from '../api'
 import { getDesign } from '../design'
 import { CardBack, CardFront } from './Card'
 import { solarisRamp } from '../art/solaris'
@@ -77,10 +77,11 @@ export function download(blob: Blob, name: string) {
 
 export function fileName(card: Card, ext: string) {
   const n = card.number ? String(card.number).padStart(2, '0') : 'cover'
-  return `wrapped-${card.year}-${n}-${card.type}.${ext}`
+  const set = card.mode && card.mode !== 'goals' ? `-${card.mode}` : ''
+  return `wrapped-${card.year}${set}-${n}-${card.type}.${ext}`
 }
 
-export async function exportPdf(year: number, cards: Card[]) {
+export async function exportPdf(year: number, cards: Card[], mode: Mode = 'goals') {
   const visible = cards.filter((c) => !c.hidden)
   const payload = visible.map((c) => ({
     number: c.number,
@@ -88,5 +89,5 @@ export async function exportPdf(year: number, cards: Card[]) {
     back: svgMarkup(c, 'back', true),
     large: c.type === 'cover',
   }))
-  download(await api.pdf(year, payload), `wrapped-${year}-print.pdf`)
+  download(await api.pdf(year, mode, payload), `wrapped-${year}${mode === 'goals' ? '' : `-${mode}`}-print.pdf`)
 }
