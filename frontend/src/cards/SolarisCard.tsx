@@ -5,7 +5,9 @@
 import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { Card as CardT } from '../api'
 import { H, W } from '../art/Art'
-import { grainPattern, rampColor, renderField, solarisRamp, type FieldSpec, type Motif, type Ramp } from '../art/solaris'
+import { grainPattern, rampColor, renderField, solarisRamp, type FieldSpec, type Motif, type OrbSpec, type Ramp } from '../art/solaris'
+import { glOK } from '../art/gl/renderer'
+import { LiveField } from '../art/gl/live'
 import { coverTag } from '../sets'
 import { wrap } from './text'
 
@@ -69,6 +71,8 @@ function motifFor(kind: Motif['kind'], card: CardT): Motif {
       return { kind, count: 9 + art.bursts.length * 2 }
     case 'arcs':
       return { kind, width: 0.06 + mean(rings) * 0.05 }
+    case 'void':
+      return { kind }
   }
 }
 
@@ -76,123 +80,26 @@ function motifFor(kind: Motif['kind'], card: CardT): Motif {
 const LiveCtx = createContext(false)
 
 const origin = (x: number, y: number): CSSProperties => ({ transformBox: 'view-box', transformOrigin: `${x}px ${y}px` })
-const delay = (s: number): CSSProperties => ({ animationDelay: `${s.toFixed(2)}s` })
+
+/** Orbs given in card units, as field units for a field drawn at (fx, fy) and fw wide. */
+const orbsIn = (list: { cx: number; cy: number; r: number }[], fx = 0, fy = 0, fw = W): OrbSpec[] =>
+  list.map((o, i) => ({ x: (o.cx - fx) / fw, y: (o.cy - fy) / fw, r: o.r / fw, phase: (i * 0.618) % 1 }))
 
 /**
- * Looping light over a gradient field, drawn from the same motif: suns pulse and send out
- * ripples, eclipse and arc rims carry a travelling highlight, light bands swell like an
- * equaliser, liquid fields flow, rays shimmer. Transforms and opacity only, so it stays cheap.
+ * The gradient field, `w` x `h` units at (x, y), plus bleed. The still (exports, first paint) is
+ * a frame of the GPU render; in live views a canvas on top loops the light on the GPU.
  */
-function Live({ spec, href, x, y, w, h, bleed, uid }: { spec: FieldSpec; href: string; x: number; y: number; w: number; h: number; bleed: number; uid: string }) {
-  const s = spec.ramp.stops
-  const m = spec.motif
-  const phase = (spec.seed % 97) / 97 // so a grid of cards does not pulse in step
-  const P = (u: number, v: number) => [x + u * w, y + v * w] as const // field units: v is in widths
-  const A = h / w
-  const img = (cls: string, o: CSSProperties, opacity: number) => (
-    <image className={cls} href={href} x={x - bleed} y={y - bleed} width={w + 2 * bleed} height={h + 2 * bleed} preserveAspectRatio="none" opacity={opacity} style={{ ...o, mixBlendMode: 'screen', ...delay(-phase * 10) }} />
-  )
-  const glow = (cx: number, cy: number, r: number, k = 0) => (
-    <g key={`g${k}`}>
-      <defs>
-        <radialGradient id={`${uid}-lg${k}`}>
-          <stop offset="0%" stopColor={s[6]} stopOpacity={0.9} />
-          <stop offset="35%" stopColor={s[5]} stopOpacity={0.45} />
-          <stop offset="100%" stopColor={s[4]} stopOpacity={0} />
-        </radialGradient>
-      </defs>
-      <circle className="l-glow" cx={cx} cy={cy} r={r} fill={`url(#${uid}-lg${k})`} style={{ ...origin(cx, cy), ...delay(-phase * 4.5 - k * 1.3), mixBlendMode: 'screen' }} />
-    </g>
-  )
-  const ring = (cx: number, cy: number, r: number, k: number, dir = 1) => {
-    const c = 2 * Math.PI * r
-    return (
-      <g key={`r${k}`} className={dir > 0 ? 'l-ring' : 'l-ring rev'} style={{ ...origin(cx, cy), ...delay(-phase * 16 - k * 3) }}>
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke={s[5]} strokeOpacity={0.3} strokeWidth={30} strokeDasharray={`${c * 0.16} ${c * 0.84}`} strokeLinecap="round" style={{ mixBlendMode: 'screen' }} />
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke={s[6]} strokeOpacity={1} strokeWidth={7} strokeDasharray={`${c * 0.1} ${c * 0.9}`} strokeLinecap="round" style={{ mixBlendMode: 'screen' }} />
-      </g>
-    )
-  }
-  const ripples = (cx: number, cy: number, r: number) =>
-    [0, 1, 2].map((k) => (
-      <circle key={`w${k}`} className="l-ripple" cx={cx} cy={cy} r={r} fill="none" stroke={s[6]} strokeWidth={3} style={{ ...origin(cx, cy), ...delay(-phase * 6 - k * 2), mixBlendMode: 'screen' }} />
-    ))
-  switch (m.kind) {
-    case 'sun': {
-      const [cx, cy] = P(m.x, m.y)
-      const r = m.r * w
-      return <>{glow(cx, cy, r * 1.9)}{ripples(cx, cy, r * 0.9)}</>
-    }
-    case 'eclipse': {
-      const R = (m.r ?? 0.6) * w
-      const [ax, ay] = P(0.5, -0.14)
-      const [bx, by] = P(0.5, A + 0.14)
-      return <>{ring(ax, ay, R, 0)}{ring(bx, by, R, 1, -1)}{glow(x + w / 2, y + h / 2, w * 0.45)}</>
-    }
-    case 'arcs': {
-      const [ax, ay] = P(1.55, 0.3)
-      const [bx, by] = P(-0.55, A - 0.3)
-      return <>{ring(ax, ay, 0.95 * w, 0, -1)}{ring(bx, by, 0.95 * w, 1)}</>
-    }
-    case 'bands':
-      return (
-        <>
-          {img('l-bandsglow', origin(x + w / 2, y + h), 0.35)}
-          <defs>
-            <linearGradient id={`${uid}-shaft`} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor={s[6]} stopOpacity={0} />
-              <stop offset="50%" stopColor={s[6]} stopOpacity={0.5} />
-              <stop offset="100%" stopColor={s[6]} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <rect className="l-shaft" x={x - w * 0.12} y={y} width={w * 0.12} height={h} fill={`url(#${uid}-shaft)`} style={{ mixBlendMode: 'screen', ...delay(-phase * 9) }} />
-        </>
-      )
-    case 'liquid':
-      return img('l-liquid2', origin(x + w / 2, y + h / 2), 0.45)
-    case 'rays': {
-      const [cx, cy] = P(0.5, A * 0.86)
-      const rd = (m.dome ?? 0.42) * w
-      return <>{img('l-rays', origin(cx, cy), 0.55)}{glow(cx, cy - rd, rd * 0.9)}{ripples(cx, cy, rd * 1.02)}</>
-    }
-  }
-}
-
-const FIELD_MOTION: Record<Motif['kind'], string> = { sun: 'l-breathe', eclipse: 'l-breathe', arcs: 'l-breathe', bands: 'l-bands', liquid: 'l-liquid', rays: 'l-breathe' }
-
-/** The gradient field as an embedded image, `w` x `h` units at (x, y), plus bleed. */
 function Field({ spec, x = 0, y = 0, w = W, h = H, bleed = BLEED, hires, anim, clip }: { spec: FieldSpec; x?: number; y?: number; w?: number; h?: number; bleed?: number; hires?: boolean; anim?: boolean; clip?: string }) {
-  const live = useContext(LiveCtx)
+  const live = useContext(LiveCtx) && glOK()
   const href = renderField(spec, w, h, bleed, hires ? 1.45 : 1)
-  const motion = live ? FIELD_MOTION[spec.motif.kind] : anim ? 'a-sol' : undefined
-  const center = spec.motif.kind === 'bands' ? origin(x + w / 2, y + h) : origin(x + w / 2, y + h / 2)
-  const uid = `lv-${spec.seed}-${Math.round(x)}-${Math.round(w)}-${spec.motif.kind}`
+  const motion = !live && anim ? 'a-sol' : undefined
+  const center = origin(x + w / 2, y + h / 2)
   return (
     <g clipPath={clip ? `url(#${clip})` : undefined}>
-      <g className={motion} style={motion ? { ...center, ...(live ? delay(-((spec.seed % 89) / 89) * 12) : {}) } : undefined}>
+      <g className={motion} style={motion ? center : undefined}>
         <image href={href} x={x - bleed} y={y - bleed} width={w + 2 * bleed} height={h + 2 * bleed} preserveAspectRatio="none" />
       </g>
-      {live && <Live spec={spec} href={href} x={x} y={y} w={w} h={h} bleed={bleed} uid={uid} />}
-    </g>
-  )
-}
-
-/** A slow foil sweep across the whole card, plus a flicker in the film grain. */
-function Shine({ uid, seed }: { uid: string; seed: number }) {
-  return (
-    <g pointerEvents="none">
-      <defs>
-        <linearGradient id={`${uid}-shine`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#fff6ea" stopOpacity={0} />
-          <stop offset="45%" stopColor="#fff6ea" stopOpacity={0.05} />
-          <stop offset="50%" stopColor="#fff6ea" stopOpacity={0.22} />
-          <stop offset="55%" stopColor="#fff6ea" stopOpacity={0.05} />
-          <stop offset="100%" stopColor="#fff6ea" stopOpacity={0} />
-        </linearGradient>
-      </defs>
-      <g transform={`rotate(18 ${W / 2} ${H / 2})`}>
-        <rect className="l-shine" x={-W * 0.6} y={-H * 0.4} width={W * 0.6} height={H * 1.8} fill={`url(#${uid}-shine)`} style={{ mixBlendMode: 'screen', ...delay(-((seed % 53) / 53) * 9) }} />
-      </g>
+      {live && <LiveField spec={spec} box={{ w, h, bleed }} x={x - bleed} y={y - bleed} w={w + 2 * bleed} h={h + 2 * bleed} />}
     </g>
   )
 }
@@ -332,6 +239,7 @@ function Framed({ ctx, motif, children }: { ctx: Ctx; motif: Motif; children?: R
 /** A soft glowing orb in vector form (for the list cards), with the ramp running out to dark. */
 function Orb({ id, cx, cy, r, ramp, anim, delay = 0 }: { id: string; cx: number; cy: number; r: number; ramp: Ramp; anim?: boolean; delay?: number }) {
   const live = useContext(LiveCtx)
+  if (glOK()) return null // drawn inside the field by the GPU renderer
   const s = ramp.stops
   return (
     <g className={anim || live ? 'a-orb' : undefined} style={anim || live ? { transformBox: 'view-box', transformOrigin: `${cx}px ${cy}px`, animationDelay: `${delay.toFixed(2)}s` } : undefined}>
@@ -371,7 +279,6 @@ function Body({ ctx }: { ctx: Ctx }) {
   const { card, ramp, anim, hires, uid } = ctx
   const { art, back } = card
   const items = back.items as Record<string, unknown>[]
-  const dark = ramp.stops[0]
   switch (card.type) {
     case 'cover': {
       const peak = argmax(art.months)
@@ -418,6 +325,7 @@ function Body({ ctx }: { ctx: Ctx }) {
       const rows = items.slice(0, 5)
       const size = (r: Record<string, unknown>) => Number(r.share ?? r.days) || 0
       const top = Math.max(1, ...rows.map(size))
+      spec.orbs = orbsIn(rows.map((it, i) => ({ cx: 96, cy: 300 + i * 112 - 10, r: 24 + (size(it) / top) * 30 })))
       return (
         <>
           <Field spec={spec} hires={hires} anim={anim} />
@@ -474,10 +382,11 @@ function Body({ ctx }: { ctx: Ctx }) {
         </>
       )
     }
-    case 'year_in_12':
+    case 'year_in_12': {
+      const orbs = orbsIn(items.slice(0, 12).map((_, m) => ({ cx: 102 + (m % 4) * 142, cy: 300 + Math.floor(m / 4) * 168, r: 20 + (art.months[m] ?? 0) * 46 })))
       return (
         <>
-          <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={dark} />
+          <Field spec={{ motif: { kind: 'void' }, seed: art.seed, ramp, orbs }} hires={hires} />
           <Meta card={card} ink={LIGHT_INK} anim={anim} />
           <ListTitle card={card} anim={anim} />
           {items.slice(0, 12).map((it, m) => {
@@ -502,6 +411,7 @@ function Body({ ctx }: { ctx: Ctx }) {
           <Grain uid={uid} opacity={0.8} />
         </>
       )
+    }
     case 'letter': {
       const carried = (items as { name: string }[]).map((i) => i.name)
       return (
@@ -582,7 +492,7 @@ function Body({ ctx }: { ctx: Ctx }) {
       const rows = items.slice(0, 4)
       return (
         <>
-          <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={dark} />
+          <Field spec={{ motif: { kind: 'void' }, seed: art.seed, ramp, orbs: orbsIn([{ cx: W - 60, cy: 60, r: 190 }]) }} hires={hires} />
           <Orb id={`${uid}-sup`} cx={W - 60} cy={60} r={190} ramp={ramp} anim={anim} />
           <Meta card={card} ink={LIGHT_INK} anim={anim} />
           <ListTitle card={card} anim={anim} />
@@ -605,6 +515,7 @@ function Body({ ctx }: { ctx: Ctx }) {
     }
     case 'micro_genres': {
       const spec: FieldSpec = { motif: { kind: 'sun', x: 0.88, y: 1.08, r: 0.36, sky: 0.15 }, seed: art.seed, ramp, shade: { from: 0.0, to: 0.5, amount: 0.0 } }
+      spec.orbs = orbsIn(items.slice(0, 3).map((_, i) => ({ cx: 82, cy: 306 + i * 160, r: 34 })))
       return (
         <>
           <Field spec={spec} hires={hires} anim={anim} />
@@ -626,9 +537,10 @@ function Body({ ctx }: { ctx: Ctx }) {
     }
     case 'model_split': {
       const rows = items.slice(0, 2)
+      const orbs = orbsIn(rows.map((r, i) => ({ cx: i === 0 ? 190 : 450, cy: 440, r: 60 + (Number(r.share) || 50) * 1.6 })))
       return (
         <>
-          <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={dark} />
+          <Field spec={{ motif: { kind: 'void' }, seed: art.seed, ramp, orbs }} hires={hires} />
           <Meta card={card} ink={LIGHT_INK} anim={anim} />
           <ListTitle card={card} anim={anim} />
           {rows.map((r, i) => {
@@ -696,7 +608,6 @@ export function SolarisFront({ card, bleed, anim, hires, live }: { card: CardT; 
       <Frame bleed={bleed} id={`front-${card.id}`} live={live}>
         <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={ramp.stops[0]} />
         <Body ctx={{ card, ramp, anim, hires, uid }} />
-        {live && <Shine uid={uid} seed={card.art.seed} />}
       </Frame>
     </LiveCtx.Provider>
   )
