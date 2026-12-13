@@ -231,13 +231,52 @@ def _fun_picks(payload: dict[str, Any]) -> dict[str, Any]:
     longest = max(range(len(qs)), key=lambda i: len(qs[i]["question"]), default=-1)
     shortest = min(range(len(qs)), key=lambda i: len(qs[i]["question"]), default=-1)
     topics = [t["topic"] for t in payload.get("topics", [])][:3]
+    late = payload.get("late_night", [])
     return {
+        "most_niche": {"index": 0 if qs else -1, "why": "Nobody else asked that."},
+        "tiny_curiosities": list(range(min(4, len(qs)))),
+        "shower_thoughts": list(range(min(3, len(late)))),
+        "three_am": {"index": 0 if late else -1, "why": "At that hour?"},
         "weirdest": {"index": longest, "why": "The longest one-off of the year."},
         "one_and_done": {"index": shortest, "why": "Short and to the point."},
         "micro_genres": [
             {"name": f"late night {t.lower()}", "blurb": f"Everything {t.lower()}, after dark."}
             for t in topics
         ],
+    }
+
+
+def _fun_life(payload: dict[str, Any]) -> dict[str, Any]:
+    text = " ".join(payload.get("snippets", [])).lower()
+    places = [p for p in ("Kyoto", "Tokyo", "Lisbon", "Brussels", "Ghent") if p.lower() in text]
+    return {
+        "places": places or ["Somewhere sunny"],
+        "food": {"dish": "Sourdough", "why": "You asked about hydration more than about water."}
+        if "sourdough" in text
+        else None,
+        "nearly_bought": ["Running shoes", "A JR Pass"] if "shoe" in text or "jr" in text else [],
+        "media": {"books": ["The Rust Book"] if "rust" in text else []},
+        "people": [{"role": "your manager", "context": "a self review to write"}],
+        "health": "You and your shins had a complicated year."
+        if payload.get("health_allowed")
+        else "",
+    }
+
+
+def _fun_story(payload: dict[str, Any]) -> dict[str, Any]:
+    topics = [t["topic"] for t in payload.get("timelines", [])]
+    fields = payload.get("encyclopedia_fields", [])
+    return {
+        "handoffs": [{"topic": t, "link": "and then"} for t in topics[:4]],
+        "fields": [{"field": f, "topic": t} for f, t in zip(fields[:5], topics, strict=False)],
+        "out_of_left_field": {"topic": topics[-1], "why": "Nothing else looked like it."}
+        if topics
+        else None,
+        "book": {"title": "The Year of Asking", "genre": "Comedy", "chapters": topics[:4]},
+        "horoscope": {"sign": "Querio", "reading": "The stars see more questions ahead."},
+        "playlist": [{"song": f"{t} (Night Mix)", "topic": t} for t in topics[:6]],
+        "movie": {"title": "Ctrl+Enter", "tagline": "One more question.", "genre": "Thriller"},
+        "question_for_next_year": {"question": "Is it done yet?", "why": "You kept asking."},
     }
 
 
@@ -258,4 +297,6 @@ def respond(task: str, payload: dict[str, Any]) -> dict[str, Any]:
         "archetype": _archetype,
         "fun_picks": _fun_picks,
         "fun_archetype": _fun_archetype,
+        "fun_life": _fun_life,
+        "fun_story": _fun_story,
     }[task](payload)

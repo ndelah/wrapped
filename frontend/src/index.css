@@ -93,6 +93,7 @@ button.chip:hover:not(:disabled) { box-shadow: none; border-color: var(--ember);
 .stats span { color: var(--muted); font-size: 11px; font-family: var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
 
 .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; }
+.tone-toggles { grid-template-columns: repeat(3, 1fr); margin: 4px 0 10px; }
 .toggle { flex-direction: row; align-items: center; gap: 10px; margin: 0; padding: 6px 0; }
 .toggle input { flex: none; width: 18px; height: 18px; accent-color: var(--ember); }
 

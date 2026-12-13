@@ -115,6 +115,7 @@ of AI conversations, in the spirit of Spotify Wrapped: topics, habits and funny 
 not life goals.
 
 {FUN_TONE_RULES}
+{{extra_tone}}
 
 You only get facts that are safe to mention. Use them; never invent numbers, names or events.
 Write numbers the way the facts give them (you may round big ones: "about 412,000 words").
@@ -131,6 +132,7 @@ extrapolates from the facts (no advice, no goals)."""
 FUN_CHECK = f"""You check one card from a fun year-recap card set before it is shown.
 
 {FUN_TONE_RULES}
+{{extra_tone}}
 
 Also check that the text does not mention any of these private topics, even indirectly:
 {{private}}
@@ -143,21 +145,82 @@ FUN_PICKS = """You help make a fun recap of someone's year of AI conversations.
 
 You get:
 - one_offs: numbered first questions from short, one-off conversations.
+- late_night: numbered questions asked between 11 pm and 5 am.
 - topics: their main topics, each with a few conversation titles.
 
 Return {
   "weirdest": {"index": 0, "why": "..."},
   "one_and_done": {"index": 0, "why": "..."},
+  "most_niche": {"index": 0, "why": "..."},
+  "tiny_curiosities": [0, 1, 2, 3],
+  "shower_thoughts": [0, 1, 2],
+  "three_am": {"index": 0, "why": "..."},
   "micro_genres": [{"name": "...", "blurb": "..."}]
 }
 - weirdest: the strangest or most unexpected one_off question. why: one playful sentence.
 - one_and_done: the funniest or most charming one-off question (a different index).
+- most_niche: the one_off that probably nobody else on earth asked this year.
+- tiny_curiosities: 4 one_off indexes of small pure-curiosity questions (why do cats...).
+- shower_thoughts: 3 late_night indexes with no practical purpose at all.
+- three_am: the strangest late_night question (index into late_night).
 - micro_genres: exactly 3 weirdly specific, affectionate genre names for clusters in their
   conversations, 2 to 5 words each, like Spotify micro-genres ("late night CSS despair",
   "Belgian router archaeology"). blurb: one short sentence on what is in it.
 Skip anything about health, relationships, money, family, work secrets, identity, religion,
 politics or other private matters: never pick such a question and never name a genre after
-it. If no one_off is suitable, use index -1."""
+it. If nothing is suitable, use index -1 or an empty list."""
+
+FUN_LIFE = """You read the titles and opening lines of someone's AI conversations over a year
+and list what their life looked like through their questions.
+
+Return {
+  "places": ["..."],
+  "food": {"dish": "...", "why": "..."},
+  "nearly_bought": ["..."],
+  "media": {"books": [], "films": [], "shows": [], "music": [], "games": []},
+  "people": [{"role": "...", "context": "..."}],
+  "health": "..."
+}
+- places: up to 8 cities, countries or places they planned trips to or asked about.
+- food: the dish or recipe they asked about most; why: one playful sentence.
+- nearly_bought: up to 6 products they compared or researched before buying.
+- media: titles of books, films, shows, music and games they mentioned (up to 2 each).
+- people: up to 6 people in their year as ROLES ONLY ("your manager", "a friend", "the
+  landlord"), with a short context ("asked how to word a tricky email"). Never a name,
+  never anything intimate, medical or about a conflict.
+- health: only if health_allowed is true, one light, kind sentence about health or fitness
+  topics (no diagnoses); otherwise "".
+Never list anything that touches private_categories (for example no colleagues or employer
+when confidential work is listed, no partner or family when relationships or family are).
+Only use what the snippets show. Leave a list empty when there is nothing."""
+
+FUN_STORY = """You make the silly, imaginative cards in a fun recap of someone's year of AI
+conversations. You get each topic's activity per month (Jan to Dec), a summary, and a list of
+encyclopedia fields.
+
+Return {
+  "handoffs": [{"topic": "...", "link": "..."}],
+  "fields": [{"field": "...", "topic": "..."}],
+  "out_of_left_field": {"topic": "...", "why": "..."},
+  "book": {"title": "...", "genre": "...", "chapters": ["..."]},
+  "horoscope": {"sign": "...", "reading": "..."},
+  "playlist": [{"song": "...", "topic": "..."}],
+  "movie": {"title": "...", "tagline": "...", "genre": "..."},
+  "question_for_next_year": {"question": "...", "why": "..."}
+}
+- handoffs: 3 to 5 topics in time order where one plausibly led to the next ("Docker led to
+  home servers, which led to routers"). topic must be an exact input topic name. link: a few
+  words on how it led on.
+- fields: for each encyclopedia field their topics touch, one entry with the exact field name
+  and the topic that touched it.
+- out_of_left_field: the input topic least like the rest of their year, and why.
+- book: their year as a book: a title, a genre and 4 or 5 chapter titles in order.
+- horoscope: an invented star sign named after their year ("Debuggio, the Night Router") and a
+  short horoscope reading for it, 2 sentences.
+- playlist: 6 invented song titles, one per main topic, like a mixtape of their year.
+- movie: their year as a film: title, tagline, genre.
+- question_for_next_year: the big question they kept circling and did not settle.
+Playful and affectionate. Only topic names from the input; nothing private."""
 
 FUN_ARCHETYPE = """You pick a playful archetype for someone's year of AI conversations from their
 stats and topics, like a character class. Choose one of, or invent one in the same spirit:

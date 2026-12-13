@@ -366,6 +366,109 @@ function ListTitle({ card, anim }: { card: CardT; anim?: boolean }) {
 
 const STATUS_LABEL: Record<string, string> = { done: 'DONE', in_motion: 'IN MOTION', on_the_table: 'ON THE TABLE', evolved: 'EVOLVED' }
 
+/** A list card: label, value and note per row (fun collections). */
+function Rows({ ctx }: { ctx: Ctx }) {
+  const { card, ramp, anim, uid } = ctx
+  const rows = (card.back.items as Record<string, unknown>[]).slice(0, 6)
+  const gap = rows.length > 4 ? 92 : 124
+  const quote = (v: string) => (v.includes('?') && !v.startsWith('“') ? `“${v}”` : v)
+  const side = card.number % 2
+  return (
+    <>
+      <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={ramp.stops[0]} />
+      <Orb id={`${uid}-rows`} cx={side ? W - 40 : 60} cy={side ? 70 : H - 60} r={200} ramp={ramp} anim={anim} />
+      <Meta card={card} ink={LIGHT_INK} anim={anim} />
+      <ListTitle card={card} anim={anim} />
+      {rows.map((r, i) => {
+        const y = 272 + i * gap
+        const value = quote(String(r.value ?? ''))
+        const long = value.length > 30
+        return (
+          <In key={i} anim={anim} delay={0.5 + i * 0.16}>
+            <text x={44} y={y} fontFamily={MONO} fontSize={12} letterSpacing={3} fill={rampColor(ramp, 0.85)}>
+              {`${String(i + 1).padStart(2, '0')} — ${String(r.label ?? '').toUpperCase()}${r.note ? ` · ${String(r.note).toUpperCase()}` : ''}`.slice(0, 60)}
+            </text>
+            <Lines lines={wrap(value, long ? 40 : 26, long ? 2 : 1)} x={44} y={y + (long ? 32 : 40)} size={long ? 22 : 32} fill={LIGHT_INK} fontWeight={long ? 600 : 800} />
+          </In>
+        )
+      })}
+      <Footer card={card} ink={LIGHT_INK} />
+      <Grain uid={uid} opacity={0.8} />
+    </>
+  )
+}
+
+/** Topic river: each topic's months as a flowing stacked stream. */
+function River({ ctx }: { ctx: Ctx }) {
+  const { card, ramp, anim, uid } = ctx
+  const streams = (card.art.streams ?? []).slice(0, 8)
+  const n = streams.length
+  const x0 = 44
+  const x1 = W - 44
+  const top = 250
+  const bottom = 770
+  const totals = Array.from({ length: 12 }, (_, m) => streams.reduce((a, st) => a + (st.months[m] ?? 0), 0))
+  const peak = Math.max(1, ...totals)
+  const scale = (bottom - top) / peak
+  const mid = (top + bottom) / 2
+  const xs = (m: number) => x0 + (m / 11) * (x1 - x0)
+  // Centre the stack (a "silhouette" streamgraph) and smooth it with cubic curves.
+  const layers: { lo: number[]; hi: number[] }[] = []
+  const base = totals.map((t) => mid - (t * scale) / 2)
+  const acc = [...base]
+  for (const st of streams) {
+    const lo = [...acc]
+    const hi = acc.map((v, m) => v + (st.months[m] ?? 0) * scale)
+    layers.push({ lo, hi })
+    hi.forEach((v, m) => (acc[m] = v))
+  }
+  const curve = (ys: number[], rev = false) => {
+    const pts = ys.map((y, m) => [xs(m), y] as const)
+    const seq = rev ? [...pts].reverse() : pts
+    let d = ''
+    seq.forEach(([x, y], i) => {
+      if (i === 0) d += rev ? ` L${x},${y}` : `M${x},${y}`
+      else {
+        const [px, py] = seq[i - 1]
+        const cx = (px + x) / 2
+        d += ` C${cx},${py} ${cx},${y} ${x},${y}`
+      }
+    })
+    return d
+  }
+  return (
+    <>
+      <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={ramp.stops[0]} />
+      <Meta card={card} ink={LIGHT_INK} anim={anim} />
+      <ListTitle card={card} anim={anim} />
+      {layers.map((l, k) => (
+        <In key={k} anim={anim} kind="a-fade" delay={0.4 + k * 0.12}>
+          <path d={`${curve(l.hi)}${curve(l.lo, true)} Z`} fill={rampColor(ramp, 0.95 - (0.6 * k) / Math.max(1, n - 1))} fillOpacity={0.92} stroke={ramp.stops[0]} strokeWidth={1.5} />
+        </In>
+      ))}
+      {layers.slice(0, 4).map((l, k) => {
+        const m = streams[k].months.indexOf(Math.max(...streams[k].months))
+        const thick = l.hi[m] - l.lo[m]
+        if (thick < 22) return null
+        return (
+          <text key={`t${k}`} x={Math.min(x1 - 10, Math.max(x0 + 10, xs(m)))} y={(l.hi[m] + l.lo[m]) / 2 + 6} textAnchor={m < 3 ? 'start' : m > 8 ? 'end' : 'middle'} fontSize={17} fontWeight={800} fill={ramp.stops[0]}>
+            {wrap(streams[k].name, 20, 1)[0]}
+          </text>
+        )
+      })}
+      <g fontFamily={MONO} fontSize={10} letterSpacing={1} fill={LIGHT_INK} fillOpacity={0.55}>
+        {MONTHS.map((mo, m) => (
+          <text key={mo} x={xs(m)} y={800} textAnchor="middle">
+            {mo}
+          </text>
+        ))}
+      </g>
+      <Footer card={card} ink={LIGHT_INK} />
+      <Grain uid={uid} opacity={0.7} />
+    </>
+  )
+}
+
 function Body({ ctx }: { ctx: Ctx }) {
   const live = useContext(LiveCtx)
   const { card, ramp, anim, hires, uid } = ctx
@@ -663,6 +766,8 @@ function Body({ ctx }: { ctx: Ctx }) {
     case 'prediction':
       return <Framed ctx={ctx} motif={{ kind: 'sun', x: 0.5, y: 0.85, r: 0.22, sky: 0.9 }} />
     default: {
+      if (art.layout === 'rows' && items.length) return <Rows ctx={ctx} />
+      if (art.layout === 'river' && art.streams?.length) return <River ctx={ctx} />
       const kind = CYCLE[card.number % CYCLE.length]
       const motif = motifFor(kind, card)
       return card.number % 2 ? <Framed ctx={ctx} motif={motif} /> : <FullBleed ctx={ctx} motif={motif} />

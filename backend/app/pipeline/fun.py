@@ -25,7 +25,7 @@ from sqlmodel import Session, select
 
 from app import llm
 from app.models import Card, Chunk, Conversation, Message, Settings, Tag, Thread, ThreadEvidence
-from app.pipeline import art, prompts
+from app.pipeline import art, fun_more, prompts
 from app.pipeline.story import (
     Plan,
     _fmt_hour,
@@ -693,24 +693,27 @@ async def run(
     settings = get_settings(session)
     y = load_year(session, settings)
     plans, sup = plan_fun(y)
+    plans += fun_more.plan_more(y, settings, {p.subject.id for p in plans if p.subject})
     year = y.stats.get("window", {}).get("label")
     private = private_topics(session, settings)
 
-    total = len(plans) + 2
+    total = len(plans) + 4
     done = 0
     await progress(done, total)
 
     candidates = one_off_candidates(y)
+    late = fun_more.late_candidates(y)
     picks = await llm.complete_json(
         settings.model_story,
         "fun_picks",
         prompts.FUN_PICKS,
         {
             "one_offs": [{"index": i, **c} for i, c in enumerate(candidates)],
+            "late_night": [{"index": i, **c} for i, c in enumerate(late)],
             "topics": topic_titles(y),
         },
         usage,
-        max_tokens=800,
+        max_tokens=1200,
     )
     done += 1
     await progress(done, total)
@@ -798,6 +801,39 @@ async def run(
     else:
         plans.remove(by_type["micro_genres"])
     by_type["archetype"].facts = archetype
+
+    def pick_in(key: str, pool: list[dict]) -> dict | None:
+        p = picks.get(key) if isinstance(picks.get(key), dict) else None
+        try:
+            i = int(p.get("index", -1)) if p else -1
+        except (TypeError, ValueError):
+            i = -1
+        return {**pool[i], "why": str(p.get("why", ""))[:200]} if 0 <= i < len(pool) else None
+
+    niche = pick_in("most_niche", candidates)
+    if niche:
+        plans.append(Plan("most_niche", niche))
+    three = pick_in("three_am", late)
+    if three:
+        plans.append(Plan("three_am", three))
+    tiny = fun_more.pick_rows(picks, "tiny_curiosities", candidates, 4, "question")
+    if tiny:
+        plans.append(
+            Plan(
+                "tiny_curiosities",
+                {"questions": [r["question"] for r in tiny]},
+                items=[{"label": r["date"], "value": r["question"]} for r in tiny],
+            )
+        )
+    shower = fun_more.pick_rows(picks, "shower_thoughts", late, 3, "question")
+    if shower:
+        plans.append(
+            Plan(
+                "shower_thoughts",
+                {"questions": [r["question"] for r in shower]},
+                items=[{"label": r["time"], "value": r["question"]} for r in shower],
+            )
+        )
     summary = {
         "top_topics": [t.name for t in y.ok[:5]],
         "archetype": archetype["archetype"],
@@ -805,22 +841,34 @@ async def run(
         "conversations": len(y.convs),
         "new_obsession": (by_type.get("new_obsession") or Plan("", {})).facts.get("topic"),
     }
+    extra = await fun_more.model_more(y, settings, usage, summary)
+    done += 2
+    await progress(done, total)
+    plans += list(extra.values())
+    by_type = {p.type: p for p in plans}
     by_type["cover"].facts |= summary
     by_type["prediction"].facts = summary | {
         "still_doesnt_work": (by_type.get("still_broken") or Plan("", {})).facts.get("times"),
         "comeback": (by_type.get("comeback") or Plan("", {})).facts.get("topic"),
     }
 
-    total = len(plans) + 2
+    rank = {t: i for i, t in enumerate(fun_more.ORDER)}
+    plans.sort(key=lambda p: rank.get(p.type, rank["superlatives"] - 0.5))
+    total = done + len(plans)
     sem = asyncio.Semaphore(2 if settings.model_story.startswith("ollama") else 5)
-    check_prompt = prompts.FUN_CHECK.replace("{private}", ", ".join(private) or "(none)")
+    extra_tone = fun_more.tone_rules(settings)
+    tone_block = f"Extra tone toggles chosen by the person:\n{extra_tone}" if extra_tone else ""
+    card_prompt = prompts.FUN_CARD.replace("{extra_tone}", tone_block)
+    check_prompt = prompts.FUN_CHECK.replace("{private}", ", ".join(private) or "(none)").replace(
+        "{extra_tone}", tone_block
+    )
 
     async def write(p: Plan) -> dict:
         nonlocal done
         payload = {"card_type": p.type, "year": year, "facts": p.facts}
         async with sem:
             text = await llm.complete_json(
-                settings.model_story, "card", prompts.FUN_CARD, payload, usage, max_tokens=600
+                settings.model_story, "card", card_prompt, payload, usage, max_tokens=600
             )
             text = {k: str(text.get(k, ""))[:900] for k in ("title", "line", "body")}
             check = await llm.complete_json(
@@ -865,7 +913,7 @@ async def run(
                 number=number,
                 position=position,
                 type=p.type,
-                art=art.card_art(p, y.threads, y.stats, palette, number, settings),
+                art=card_art(p, y, palette, number, settings),
                 back=back,
                 original=back,
                 sources=p.sources,
@@ -873,3 +921,15 @@ async def run(
         )
     session.commit()
     return {"cards": len(plans), "year": year, "mode": MODE, "version": version}
+
+
+def card_art(p: Plan, y: Year, palette: dict, number: int, settings: Settings) -> dict:
+    a = art.card_art(p, y.threads, y.stats, palette, number, settings)
+    if p.type in fun_more.ROWS:
+        a["layout"] = "rows"
+    if p.type == "topic_river":
+        a["layout"] = "river"
+        a["streams"] = [
+            {"name": it["name"], "months": it["months"]} for it in p.items if it.get("months")
+        ]
+    return a

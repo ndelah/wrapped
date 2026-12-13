@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, MODES, type Mode, type Estimate, type ImportBatch, type UploadResult, type Ping, type Providers, type Run, type Settings, type Stats } from '../api'
+import { api, MODES, type FunTone, type Mode, type Estimate, type ImportBatch, type UploadResult, type Ping, type Providers, type Run, type Settings, type Stats } from '../api'
 import { RunDetailsPanel } from './RunDetails'
 
 const STAGES = [
@@ -31,6 +31,12 @@ const CATEGORIES: [string, string, string][] = [
   ['identity', 'Identity', 'sexuality, gender, ethnicity'],
   ['substance_use', 'Substance use', 'alcohol, drugs, quitting'],
   ['confidential_work', 'Confidential work', 'employer, colleagues, internal projects'],
+]
+
+const TONES: [keyof FunTone, string, string][] = [
+  ['spicy', 'Spicy roast', 'sharper teasing about your habits'],
+  ['absurd', 'Unhinged', 'surreal comparisons and chaotic energy'],
+  ['swearing', 'Swearing allowed', 'adds a swearing meter card'],
 ]
 
 const CURRENT_YEAR = new Date().getFullYear()
@@ -366,6 +372,19 @@ export function Setup({ onDone }: { onDone: (year: number, mode: Mode) => void }
             </button>
           ))}
         </div>
+        {settings.mode === 'fun' && (
+          <div className="toggles tone-toggles">
+            {TONES.map(([key, label, hint]) => (
+              <label key={key} className="toggle">
+                <input type="checkbox" checked={!!settings.fun_tone?.[key]} disabled={running} onChange={(e) => save({ fun_tone: { [key]: e.target.checked } })} />
+                <span>
+                  {label}
+                  <small className="muted"> {hint}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
         <p className="muted small">Both sets share the same analysis, so once one is made the other only costs the card writing. Each is kept on your shelf.</p>
         <div className="row-actions">
           <button className="ghost" disabled={!!busy || running || !stats?.conversations} onClick={async () => setEstimate((await guard('estimate', () => api.estimate())) ?? null)}>

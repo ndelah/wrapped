@@ -9,7 +9,10 @@ export type Settings = {
   timezone: string | null
   sensitivity: Record<string, boolean>
   mode: Mode
+  fun_tone?: FunTone | null
 }
+
+export type FunTone = { spicy?: boolean; absurd?: boolean; swearing?: boolean }
 
 /** Which set a run writes: the goals recap, or the fun year-in-conversations set. */
 export type Mode = 'goals' | 'fun'
@@ -113,6 +116,8 @@ export type Art = {
   forms: { weight: number; accent: number; name: string | null }[]
   bursts: { month: number; accent: number }[]
   hours?: number[]
+  layout?: 'rows' | 'river'
+  streams?: { name: string; months: number[] }[]
 }
 export type CardBack = {
   title: string

@@ -41,6 +41,7 @@ class SettingsUpdate(BaseModel):
     sensitivity: dict[str, bool] | None = None
     timezone: str | None = None
     mode: str | None = None
+    fun_tone: dict[str, bool] | None = None
 
 
 @router.get("/settings")
@@ -56,6 +57,11 @@ def update_settings(update: SettingsUpdate, session: SessionDep) -> Settings:
         raise HTTPException(422, "year_window must be 'calendar' or 'last_12_months'")
     if "mode" in data and data["mode"] not in MODES:
         raise HTTPException(422, f"mode must be one of {list(MODES)}")
+    if "fun_tone" in data:
+        unknown = set(data["fun_tone"]) - {"spicy", "absurd", "swearing"}
+        if unknown:
+            raise HTTPException(422, f"unknown fun_tone toggles: {sorted(unknown)}")
+        data["fun_tone"] = {**(settings.fun_tone or {}), **data["fun_tone"]}
     if "timezone" in data:
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 

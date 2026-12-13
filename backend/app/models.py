@@ -178,6 +178,8 @@ class Settings(SQLModel, table=True):
     sensitivity: dict = Field(default_factory=dict, sa_column=Column(JSON))
     tone: str = "positive"
     mode: str = "goals"  # which set the next run writes: "goals" | "fun"
+    # Fun set tone toggles: spicy (proper roast), absurd (unhinged), swearing (allowed + card)
+    fun_tone: dict | None = Field(default=None, sa_column=Column(JSON))
     timezone: str | None = None  # IANA name; the UI fills it from the browser on first load
 
 
