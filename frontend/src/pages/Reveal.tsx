@@ -1,13 +1,13 @@
 import { AnimatePresence, motion } from 'motion/react'
 import React, { useCallback, useEffect, useState } from 'react'
-import { api, type Card } from '../api'
+import { api, type Card, type Mode } from '../api'
 import { Flow } from '../art/Art'
 import { CardBack, CardFront } from '../cards/Card'
 import { solarisRamp } from '../art/solaris'
 import { SolarisCoverArt } from '../cards/SolarisCard'
 import { useDesign } from '../design'
 
-export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
+export function Reveal({ year, mode = 'goals', onExit }: { year: number; mode?: Mode; onExit: () => void }) {
   const [cards, setCards] = useState<Card[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [i, setI] = useState(-1) // -1 = intro, cards.length = outro
@@ -16,10 +16,10 @@ export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
 
   useEffect(() => {
     api
-      .set(year)
+      .set(year, mode)
       .then((cs) => setCards(cs.filter((c) => !c.hidden)))
       .catch((e: Error) => setError(e.message))
-  }, [year])
+  }, [year, mode])
 
   const n = cards?.length ?? 0
   const go = useCallback(
@@ -75,7 +75,7 @@ export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
               </svg>
             )}
             <div className="intro-text" style={cover ? ((design === 'solaris' ? ({ color: '#fff6ea', '--halo': 'rgba(18, 6, 28, 0.38)', textShadow: '0 4px 40px rgba(18, 6, 28, 0.45)' } as React.CSSProperties) : { color: cover.art.palette.ink, '--halo': cover.art.palette.bg }) as React.CSSProperties) : undefined}>
-              <p className="eyebrow">Your year in AI conversations</p>
+              <p className="eyebrow">{mode === 'fun' ? 'Your year in conversations' : 'Your year in AI conversations'}</p>
               <h1>{year}</h1>
               <p>{n} cards. Tap to open the pack.</p>
             </div>

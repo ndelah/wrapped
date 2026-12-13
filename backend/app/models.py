@@ -147,6 +147,7 @@ class Card(SQLModel, table=True):
     __tablename__ = "card"
     id: int | None = Field(default=None, primary_key=True)
     year: int = Field(index=True)
+    mode: str = Field(default="goals", index=True)  # which set: "goals" | "fun"
     number: int
     position: int = 0  # viewing order in the reveal
     type: str
@@ -175,6 +176,7 @@ class Settings(SQLModel, table=True):
     year: int | None = None
     sensitivity: dict = Field(default_factory=dict, sa_column=Column(JSON))
     tone: str = "positive"
+    mode: str = "goals"  # which set the next run writes: "goals" | "fun"
     timezone: str | None = None  # IANA name; the UI fills it from the browser on first load
 
 
@@ -183,6 +185,7 @@ class Run(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     stage: str
     model: str | None = None
+    mode: str | None = None  # for the story stage: which set it wrote
     started: datetime = Field(default_factory=utcnow)
     finished: datetime | None = None
     tokens_in: int = 0
@@ -195,6 +198,8 @@ class Run(SQLModel, table=True):
     message: str | None = None
     details: dict | None = Field(default=None, sa_column=Column(JSON))  # what went wrong
 
+
+MODES = ("goals", "fun")
 
 SENSITIVE_CATEGORIES = [
     "mental_health",

@@ -6,7 +6,7 @@ from sqlmodel import Session, func, select
 
 from app import __version__, llm
 from app.db import get_session
-from app.models import SENSITIVE_CATEGORIES, Conversation, Settings
+from app.models import MODES, SENSITIVE_CATEGORIES, Conversation, Settings
 
 router = APIRouter(prefix="/api")
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -40,6 +40,7 @@ class SettingsUpdate(BaseModel):
     year: int | None = None
     sensitivity: dict[str, bool] | None = None
     timezone: str | None = None
+    mode: str | None = None
 
 
 @router.get("/settings")
@@ -53,6 +54,8 @@ def update_settings(update: SettingsUpdate, session: SessionDep) -> Settings:
     data = update.model_dump(exclude_unset=True)
     if "year_window" in data and data["year_window"] not in ("calendar", "last_12_months"):
         raise HTTPException(422, "year_window must be 'calendar' or 'last_12_months'")
+    if "mode" in data and data["mode"] not in MODES:
+        raise HTTPException(422, f"mode must be one of {list(MODES)}")
     if "timezone" in data:
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 

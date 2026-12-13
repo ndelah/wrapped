@@ -8,7 +8,15 @@ export type Settings = {
   year: number | null
   timezone: string | null
   sensitivity: Record<string, boolean>
+  mode: Mode
 }
+
+/** Which set a run writes: the goals recap, or the fun year-in-conversations set. */
+export type Mode = 'goals' | 'fun'
+export const MODES: { id: Mode; name: string; blurb: string }[] = [
+  { id: 'goals', name: 'Goals', blurb: 'Where you were vs. where you wanted to go: goals, progress, breakthroughs.' },
+  { id: 'fun', name: 'Fun', blurb: 'Your year in conversations: top topics, AI clock, obsessions, superlatives.' },
+]
 export type Ping = { ok: boolean; model: string; reply?: string; error?: string }
 
 export type Stats = {
@@ -58,6 +66,7 @@ export type Run = {
   id: number
   stage: string
   model: string | null
+  mode?: Mode | null
   started: string
   finished: string | null
   status: 'running' | 'done' | 'failed' | 'cancelled'
@@ -117,6 +126,7 @@ export type CardBack = {
 export type Card = {
   id: number
   year: number
+  mode: Mode
   number: number
   position: number
   type: string
@@ -126,7 +136,7 @@ export type Card = {
   edited: boolean
   sources: number[]
 }
-export type ShelfEntry = { year: number; cards: number; created: string; cover: Card | null }
+export type ShelfEntry = { year: number; mode: Mode; cards: number; created: string; cover: Card | null }
 export type Sources = {
   card: number
   threads: {
@@ -188,16 +198,16 @@ export const api = {
   cancel: () => call<{ cancelled: boolean }>('/pipeline/cancel', json('POST')),
   status: () => call<{ running: boolean; runs: Run[] }>('/pipeline/status'),
   shelf: () => call<ShelfEntry[]>('/sets'),
-  set: (year: number) => call<Card[]>(`/sets/${year}`),
+  set: (year: number, mode: Mode = 'goals') => call<Card[]>(`/sets/${year}?mode=${mode}`),
   updateCard: (id: number, patch: Partial<Pick<Card, 'hidden'>> & Partial<CardBack>) =>
     call<Card>(`/cards/${id}`, json('PATCH', patch)),
   resetCard: (id: number) => call<Card>(`/cards/${id}/reset`, json('POST')),
   sources: (id: number) => call<Sources>(`/cards/${id}/sources`),
-  pdf: async (year: number, cards: { number: number; front: string; back: string; large: boolean }[]) => {
+  pdf: async (year: number, mode: Mode, cards: { number: number; front: string; back: string; large: boolean }[]) => {
     const res = await fetch('/api/export/pdf', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ year, cards }),
+      body: JSON.stringify({ year, mode, cards }),
     })
     if (!res.ok) throw new Error(await res.text())
     return res.blob()

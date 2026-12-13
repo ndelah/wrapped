@@ -109,7 +109,7 @@ def card_art(
         accent = number % len(palette["accents"])
     style = "flow" if plan.type == "cover" else ("holo" if plan.type == "archetype" else "rings")
     extra = {}
-    if plan.type == "rhythm":
+    if plan.type in ("rhythm", "clock"):
         extra["hours"] = _norm(stats.get("hours") or [0] * 24)
     return {
         "style": style,
