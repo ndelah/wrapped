@@ -21,6 +21,12 @@ const CYCLE: Motif['kind'][] = ['eclipse', 'liquid', 'rays', 'arcs', 'sun', 'ban
 
 type Ctx = { card: CardT; ramp: Ramp; anim?: boolean; hires?: boolean; uid: string }
 
+const fmtNum = (v: unknown) => {
+  const n = Number(v)
+  if (!Number.isFinite(n)) return String(v ?? '')
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  return Number.isInteger(n) ? n.toLocaleString('en-US') : n.toFixed(1)
+}
 const argmax = (xs: number[]) => xs.reduce((best, v, i) => (v > xs[best] ? i : best), 0)
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
 
@@ -277,15 +283,18 @@ function Body({ ctx }: { ctx: Ctx }) {
     }
     case 'archetype':
       return <FullBleed ctx={ctx} motif={{ kind: 'liquid', zoom: 1.35 }} nameLine={String(back.facts.archetype ?? back.line)} />
-    case 'rhythm': {
+    case 'rhythm':
+    case 'clock': {
       const hours = art.hours ?? []
       const two = Array.from({ length: 12 }, (_, i) => Math.max(hours[2 * i] ?? 0, hours[2 * i + 1] ?? 0))
       return <FullBleed ctx={ctx} motif={{ kind: 'bands', values: two }} />
     }
-    case 'top5': {
+    case 'top5':
+    case 'top_topics': {
       const spec: FieldSpec = { motif: { kind: 'sun', x: 0.92, y: -0.02, r: 0.3, sky: 0.2 }, seed: art.seed, ramp, shade: { from: 0.12, to: 0.4, amount: 0.9 } }
       const rows = items.slice(0, 5)
-      const top = Math.max(1, ...rows.map((r) => Number(r.days) || 0))
+      const size = (r: Record<string, unknown>) => Number(r.share ?? r.days) || 0
+      const top = Math.max(1, ...rows.map(size))
       return (
         <>
           <Field spec={spec} hires={hires} anim={anim} />
@@ -293,12 +302,12 @@ function Body({ ctx }: { ctx: Ctx }) {
           <ListTitle card={card} anim={anim} />
           {rows.map((it, i) => {
             const y = 300 + i * 112
-            const v = (Number(it.days) || 0) / top
+            const v = size(it) / top
             return (
               <In key={i} anim={anim} delay={0.5 + i * 0.18}>
                 <Orb id={`${uid}-o${i}`} cx={96} cy={y - 10} r={24 + v * 30} ramp={ramp} anim={anim} delay={i * 0.6} />
                 <text x={168} y={y - 14} fontFamily={MONO} fontSize={12} letterSpacing={2} fill={LIGHT_INK} fillOpacity={0.6}>
-                  {`N°${i + 1} · ${String(it.days)} DAYS`}
+                  {it.share !== undefined ? `N°${i + 1} · ${String(it.share)}% OF CHATS` : `N°${i + 1} · ${String(it.days)} DAYS`}
                 </text>
                 <text x={168} y={y + 18} fontSize={30} fontWeight={700} fill={LIGHT_INK}>
                   {wrap(String(it.name), 24, 1)[0]}
@@ -388,6 +397,148 @@ function Body({ ctx }: { ctx: Ctx }) {
         </Framed>
       )
     }
+    case 'big_numbers': {
+      const spec: FieldSpec = { motif: { kind: 'eclipse', r: 0.5 }, seed: art.seed, ramp, shade: { from: 0.0, to: 0.6, amount: 0.75 } }
+      return (
+        <>
+          <Field spec={spec} hires={hires} anim={anim} />
+          <Meta card={card} ink={LIGHT_INK} anim={anim} />
+          <ListTitle card={card} anim={anim} />
+          {items.slice(0, 4).map((it, i) => (
+            <In key={i} anim={anim} delay={0.5 + i * 0.22}>
+              <text x={44} y={322 + i * 128} fontSize={76} fontWeight={900} letterSpacing={-2.5} fill={LIGHT_INK}>
+                {fmtNum(it.value)}
+              </text>
+              <text x={48} y={352 + i * 128} fontFamily={MONO} fontSize={13} letterSpacing={3} fill={rampColor(ramp, 0.85)}>
+                {String(it.label).toUpperCase()}
+              </text>
+            </In>
+          ))}
+          <Footer card={card} ink={LIGHT_INK} />
+          <Grain uid={uid} opacity={0.6} />
+        </>
+      )
+    }
+    case 'question_style': {
+      const spec: FieldSpec = { motif: { kind: 'sun', x: 0.08, y: 1.05, r: 0.35, sky: 0.15 }, seed: art.seed, ramp, shade: { from: 0.0, to: 0.5, amount: 0.0 } }
+      const rows = items.slice(0, 5)
+      const top = Math.max(1, ...rows.map((r) => Number(r.share) || 0))
+      return (
+        <>
+          <Field spec={spec} hires={hires} anim={anim} />
+          <Meta card={card} ink={LIGHT_INK} anim={anim} />
+          <ListTitle card={card} anim={anim} />
+          <defs>
+            <linearGradient id={`${uid}-qs`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={ramp.stops[3]} />
+              <stop offset="60%" stopColor={ramp.stops[5]} />
+              <stop offset="100%" stopColor={ramp.stops[6]} />
+            </linearGradient>
+          </defs>
+          {rows.map((r, i) => {
+            const y = 290 + i * 104
+            const w = 20 + ((Number(r.share) || 0) / top) * (W - 88 - 20)
+            return (
+              <In key={i} anim={anim} delay={0.5 + i * 0.16}>
+                <text x={44} y={y} fontSize={28} fontWeight={700} fill={LIGHT_INK}>
+                  {`“${String(r.label)}…”`}
+                </text>
+                <text x={W - 44} y={y} textAnchor="end" fontFamily={MONO} fontSize={15} letterSpacing={2} fill={LIGHT_INK} fillOpacity={0.8}>
+                  {`${String(r.share)}%`}
+                </text>
+                <rect x={44} y={y + 16} width={w} height={14} rx={7} fill={`url(#${uid}-qs)`} opacity={i === 0 ? 1 : 0.75} />
+              </In>
+            )
+          })}
+          <Footer card={card} ink={LIGHT_INK} />
+          <Grain uid={uid} opacity={0.7} />
+        </>
+      )
+    }
+    case 'superlatives': {
+      const rows = items.slice(0, 4)
+      return (
+        <>
+          <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={dark} />
+          <Orb id={`${uid}-sup`} cx={W - 60} cy={60} r={190} ramp={ramp} anim={anim} />
+          <Meta card={card} ink={LIGHT_INK} anim={anim} />
+          <ListTitle card={card} anim={anim} />
+          {rows.map((r, i) => {
+            const y = 278 + i * 132
+            const big = r.label === 'Most used word'
+            return (
+              <In key={i} anim={anim} delay={0.5 + i * 0.2}>
+                <text x={44} y={y} fontFamily={MONO} fontSize={12.5} letterSpacing={3} fill={rampColor(ramp, 0.85)}>
+                  {`${String(i + 1).padStart(2, '0')} — ${String(r.label).toUpperCase()}${r.note ? ` · ${String(r.note).toUpperCase()}` : ''}`}
+                </text>
+                <Lines lines={big ? [String(r.value)] : wrap(`“${String(r.value)}”`, 38, 2)} x={44} y={y + (big ? 46 : 38)} size={big ? 44 : 25} fill={LIGHT_INK} fontWeight={big ? 900 : 600} />
+              </In>
+            )
+          })}
+          <Footer card={card} ink={LIGHT_INK} />
+          <Grain uid={uid} opacity={0.8} />
+        </>
+      )
+    }
+    case 'micro_genres': {
+      const spec: FieldSpec = { motif: { kind: 'sun', x: 0.88, y: 1.08, r: 0.36, sky: 0.15 }, seed: art.seed, ramp, shade: { from: 0.0, to: 0.5, amount: 0.0 } }
+      return (
+        <>
+          <Field spec={spec} hires={hires} anim={anim} />
+          <Meta card={card} ink={LIGHT_INK} anim={anim} />
+          <ListTitle card={card} anim={anim} />
+          {items.slice(0, 3).map((g, i) => {
+            const y = 300 + i * 160
+            return (
+              <In key={i} anim={anim} delay={0.5 + i * 0.25}>
+                <Orb id={`${uid}-g${i}`} cx={82} cy={y + 6} r={34} ramp={ramp} anim={anim} delay={i * 0.7} />
+                <Lines lines={wrap(String(g.name), 22, 2)} x={140} y={y} size={30} fill={LIGHT_INK} fontWeight={800} letterSpacing={-0.4} />
+                <Lines lines={wrap(String(g.blurb ?? ''), 44, 2)} x={140} y={y + (String(g.name).length > 22 ? 74 : 38)} size={15} fill={LIGHT_INK} fillOpacity={0.7} />
+              </In>
+            )
+          })}
+          <Footer card={card} ink={LIGHT_INK} />
+        </>
+      )
+    }
+    case 'model_split': {
+      const rows = items.slice(0, 2)
+      return (
+        <>
+          <rect x={-BLEED} y={-BLEED} width={W + 2 * BLEED} height={H + 2 * BLEED} fill={dark} />
+          <Meta card={card} ink={LIGHT_INK} anim={anim} />
+          <ListTitle card={card} anim={anim} />
+          {rows.map((r, i) => {
+            const share = Number(r.share) || 50
+            const cx = i === 0 ? 190 : 450
+            const cy = 440
+            return (
+              <In key={i} anim={anim} kind="a-fade" delay={0.5 + i * 0.3}>
+                <Orb id={`${uid}-s${i}`} cx={cx} cy={cy} r={60 + share * 1.6} ramp={ramp} anim={anim} delay={i * 0.8} />
+                <text x={cx} y={cy + 18} textAnchor="middle" fontSize={54} fontWeight={900} fill={LIGHT_INK} letterSpacing={-1.5}>
+                  {`${share}%`}
+                </text>
+                <text x={i === 0 ? 44 : W - 44} y={650} textAnchor={i === 0 ? 'start' : 'end'} fontSize={30} fontWeight={800} fill={LIGHT_INK}>
+                  {String(r.source)}
+                </text>
+                <text x={i === 0 ? 44 : W - 44} y={680} textAnchor={i === 0 ? 'start' : 'end'} fontFamily={MONO} fontSize={12} letterSpacing={2} fill={LIGHT_INK} fillOpacity={0.65}>
+                  {r.top_topic ? 'MOSTLY FOR' : `${String(r.conversations)} CHATS`}
+                </text>
+                {r.top_topic ? (
+                  <text x={i === 0 ? 44 : W - 44} y={708} textAnchor={i === 0 ? 'start' : 'end'} fontSize={19} fontWeight={600} fill={LIGHT_INK} fillOpacity={0.9}>
+                    {wrap(String(r.top_topic), 24, 1)[0]}
+                  </text>
+                ) : null}
+              </In>
+            )
+          })}
+          <Footer card={card} ink={LIGHT_INK} />
+          <Grain uid={uid} opacity={0.8} />
+        </>
+      )
+    }
+    case 'prediction':
+      return <Framed ctx={ctx} motif={{ kind: 'sun', x: 0.5, y: 0.85, r: 0.22, sky: 0.9 }} />
     default: {
       const kind = CYCLE[card.number % CYCLE.length]
       const motif = motifFor(kind, card)

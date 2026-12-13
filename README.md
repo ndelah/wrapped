@@ -62,4 +62,12 @@ cd frontend && npm run lint && npm run build
    to its sources), a strong model words them, a cheap check pass enforces tone and privacy.
    Art parameters come from `app/pipeline/art.py`; the React app draws them (`src/art`).
 
+**Two sets.** Under *Run*, pick **Goals** (the recap above) or **Fun**, "your year in
+conversations" (`app/pipeline/fun.py`): headline numbers, top day, longest chat, top topics by
+share, AI clock, binge weekend, new obsession, comeback, ride or die, question style,
+politeness, "it still doesn't work", superlatives, Claude vs ChatGPT, micro-genres, archetype,
+cover and a next-year prediction. Both reuse the same tags and storylines, so the second set only
+costs the card writing (*Write the fun set only*). Each year keeps one set of each on the shelf.
+Fun cards only quote or name conversations whose tags carry no switched-off category.
+
 Synthetic exports for development: `uv run python -m app.fixtures.synthetic --out ./exports`.

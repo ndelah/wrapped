@@ -431,7 +431,7 @@ async def run(
     # Number the set in viewing order; the cover is unnumbered.
     numbered = [p for p in plans if p.type != "cover"]
     count = len(numbered)
-    session.exec(delete(Card).where(Card.year == year))
+    session.exec(delete(Card).where(Card.year == year, Card.mode == "goals"))
     palette = art.choose_palette(threads, stats.get("seed", 0))
     n = 0
     for position, (p, text) in enumerate(zip(plans, texts, strict=True)):
@@ -444,6 +444,7 @@ async def run(
         }
         card = Card(
             year=year,
+            mode="goals",
             number=number,
             position=position,
             type=p.type,
