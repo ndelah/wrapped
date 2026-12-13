@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useRef, type CSSProperties, type 
 import type { Card as CardT } from '../api'
 import { H, W } from '../art/Art'
 import { grainPattern, rampColor, renderField, solarisRamp, type FieldSpec, type Motif, type Ramp } from '../art/solaris'
+import { coverTag } from '../sets'
 import { wrap } from './text'
 
 const FONT = "Inter, 'Helvetica Neue', 'DejaVu Sans', Arial, sans-serif"
@@ -386,6 +387,11 @@ function Body({ ctx }: { ctx: Ctx }) {
           {anim && !live && <circle cx={W * (0.25 + (peak / 11) * 0.5)} cy={W * 0.3 * (H / W)} r={170} fill={ramp.stops[6]} className="a-solglow" style={{ transformBox: 'view-box', transformOrigin: `${W * (0.25 + (peak / 11) * 0.5)}px ${H * 0.3}px` }} />}
           <Meta card={card} ink={LIGHT_INK} anim={anim} />
           <Readout card={card} ink={LIGHT_INK} x={44} y={100} />
+          <In anim={anim} delay={1.0}>
+            <text x={44} y={566} fontFamily={MONO} fontSize={16} letterSpacing={4} fill={LIGHT_INK} fillOpacity={0.9}>
+              {coverTag(card)}
+            </text>
+          </In>
           <In anim={anim} delay={1.2}>
             <text x={36} y={738} fontSize={190} fontWeight={900} fill={LIGHT_INK} letterSpacing={-9}>
               {card.year}

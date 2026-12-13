@@ -148,6 +148,7 @@ class Card(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     year: int = Field(index=True)
     mode: str = Field(default="goals", index=True)  # which set: "goals" | "fun"
+    version: int = Field(default=1, index=True)  # each run of a set is kept as a new version
     number: int
     position: int = 0  # viewing order in the reveal
     type: str

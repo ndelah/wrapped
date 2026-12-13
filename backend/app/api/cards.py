@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlmodel import Session, func, select
+from sqlmodel import Session, delete, func, select
 
 from app.db import get_session
 from app.models import Card, Chunk, Conversation, Tag, Thread, ThreadEvidence
@@ -20,37 +20,74 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 @router.get("/sets")
 def shelf(session: SessionDep) -> list[dict]:
+    """Every set ever made, newest year first, then goals before fun, newest version first."""
     rows = session.exec(
-        select(Card.year, Card.mode, func.count(), func.max(Card.created)).group_by(
-            Card.year, Card.mode
+        select(Card.year, Card.mode, Card.version, func.count(), func.max(Card.created)).group_by(
+            Card.year, Card.mode, Card.version
         )
     ).all()
-    out = []
     order = {"goals": 0, "fun": 1}
-    for year, mode, count, created in sorted(rows, key=lambda r: (-r[0], order.get(r[1], 9))):
+    latest: dict[tuple[int, str], int] = {}
+    for year, mode, version, _, _ in rows:
+        latest[(year, mode)] = max(version, latest.get((year, mode), 0))
+    out = []
+    for year, mode, version, count, created in sorted(
+        rows, key=lambda r: (-r[0], order.get(r[1], 9), -r[2])
+    ):
         cover = session.exec(
-            select(Card).where(Card.year == year, Card.mode == mode, Card.type == "cover")
+            select(Card).where(
+                Card.year == year, Card.mode == mode, Card.version == version, Card.type == "cover"
+            )
         ).first()
         out.append(
             {
                 "year": year,
                 "mode": mode,
+                "version": version,
+                "latest": version == latest[(year, mode)],
                 "cards": count,
                 "created": created,
+                "model": ((cover.back.get("set") or {}).get("model") if cover else None),
                 "cover": cover.model_dump() if cover else None,
             }
         )
     return out
 
 
+def _version(session: Session, year: int, mode: str, version: int | None) -> int | None:
+    if version is not None:
+        return version
+    return session.exec(
+        select(func.max(Card.version)).where(Card.year == year, Card.mode == mode)
+    ).one()
+
+
 @router.get("/sets/{year}")
-def card_set(year: int, session: SessionDep, mode: str = "goals") -> list[Card]:
+def card_set(
+    year: int, session: SessionDep, mode: str = "goals", version: int | None = None
+) -> list[Card]:
+    """One set; the latest version unless a version is given."""
+    v = _version(session, year, mode, version)
     cards = session.exec(
-        select(Card).where(Card.year == year, Card.mode == mode).order_by(Card.position)
+        select(Card)
+        .where(Card.year == year, Card.mode == mode, Card.version == v)
+        .order_by(Card.position)
     ).all()
     if not cards:
         raise HTTPException(404, f"No {mode} set for {year} yet.")
     return list(cards)
+
+
+@router.delete("/sets/{year}")
+def delete_set(year: int, mode: str, version: int, session: SessionDep) -> dict:
+    """Remove one version of a set from the shelf. Other versions are kept."""
+    n = session.exec(
+        delete(Card).where(Card.year == year, Card.mode == mode, Card.version == version)
+    ).rowcount
+    session.commit()
+    if not n:
+        raise HTTPException(404, "No such set.")
+    return {"deleted": n}
 
 
 class CardUpdate(BaseModel):
@@ -164,6 +201,7 @@ class PdfCard(BaseModel):
 class PdfRequest(BaseModel):
     year: int
     mode: str = "goals"
+    version: int | None = None
     cards: list[PdfCard]
 
 
@@ -173,7 +211,9 @@ def export_pdf(req: PdfRequest) -> Response:
 
     if not req.cards:
         raise HTTPException(422, "No cards to export.")
-    suffix = "" if req.mode == "goals" else f"-{req.mode}"
+    suffix = ("" if req.mode == "goals" else f"-{req.mode}") + (
+        f"-v{req.version}" if req.version else ""
+    )
     pdf = build_pdf([c.model_dump() for c in req.cards])
     return Response(
         pdf,

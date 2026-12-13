@@ -6,8 +6,9 @@ import { CardBack, CardFront } from '../cards/Card'
 import { solarisRamp } from '../art/solaris'
 import { SolarisCoverArt } from '../cards/SolarisCard'
 import { useDesign } from '../design'
+import { coverTag } from '../sets'
 
-export function Reveal({ year, mode = 'goals', onExit }: { year: number; mode?: Mode; onExit: () => void }) {
+export function Reveal({ year, mode = 'goals', version, onExit }: { year: number; mode?: Mode; version?: number; onExit: () => void }) {
   const [cards, setCards] = useState<Card[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [i, setI] = useState(-1) // -1 = intro, cards.length = outro
@@ -16,10 +17,10 @@ export function Reveal({ year, mode = 'goals', onExit }: { year: number; mode?: 
 
   useEffect(() => {
     api
-      .set(year, mode)
+      .set(year, mode, version)
       .then((cs) => setCards(cs.filter((c) => !c.hidden)))
       .catch((e: Error) => setError(e.message))
-  }, [year, mode])
+  }, [year, mode, version])
 
   const n = cards?.length ?? 0
   const go = useCallback(
@@ -77,7 +78,7 @@ export function Reveal({ year, mode = 'goals', onExit }: { year: number; mode?: 
             <div className="intro-text" style={cover ? ((design === 'solaris' ? ({ color: '#fff6ea', '--halo': 'rgba(18, 6, 28, 0.38)', textShadow: '0 4px 40px rgba(18, 6, 28, 0.45)' } as React.CSSProperties) : { color: cover.art.palette.ink, '--halo': cover.art.palette.bg }) as React.CSSProperties) : undefined}>
               <p className="eyebrow">{mode === 'fun' ? 'Your year in conversations' : 'Your year in AI conversations'}</p>
               <h1>{year}</h1>
-              <p>{n} cards. Tap to open the pack.</p>
+              <p>{cover ? `${coverTag(cover)} · ` : ''}{n} cards. Tap to open the pack.</p>
             </div>
           </motion.div>
         )}

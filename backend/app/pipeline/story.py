@@ -12,9 +12,9 @@ import calendar
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import UTC
+from datetime import UTC, datetime
 
-from sqlmodel import Session, delete, select
+from sqlmodel import Session, func, select
 
 from app import llm
 from app.models import Card, Chunk, Message, Settings, Tag, Thread, ThreadEvidence
@@ -352,6 +352,27 @@ def plan_cards(session: Session, settings: Settings) -> tuple[list[Plan], dict]:
     return plans, stats
 
 
+def next_version(session: Session, year: int, mode: str) -> int:
+    """Every run keeps the earlier sets: the new one gets the next version number."""
+    top = session.exec(
+        select(func.max(Card.version)).where(Card.year == year, Card.mode == mode)
+    ).one()
+    return (top or 0) + 1
+
+
+def set_info(mode: str, version: int, model: str) -> dict:
+    return {"mode": mode, "version": version, "model": model, "made": datetime.now(UTC).isoformat()}
+
+
+def card_label(number: int, count: int, year: int, mode: str, version: int) -> str:
+    parts = [f"{number:02d}/{count:02d}"] if number else []
+    parts.append(str(year))
+    if mode != "goals":
+        parts.append(mode.upper())
+    parts.append(f"V{version}")
+    return " · ".join(parts)
+
+
 def private_topics(session: Session, settings: Settings) -> list[str]:
     off = [k for k, v in settings.sensitivity.items() if not v]
     names = [t.name for t in session.exec(select(Thread)).all() if not allowed(t, settings)]
@@ -431,8 +452,11 @@ async def run(
     # Number the set in viewing order; the cover is unnumbered.
     numbered = [p for p in plans if p.type != "cover"]
     count = len(numbered)
-    session.exec(delete(Card).where(Card.year == year, Card.mode == "goals"))
-    palette = art.choose_palette(threads, stats.get("seed", 0))
+    version = next_version(session, year, "goals")
+    info = set_info("goals", version, settings.model_story)
+    palette = art.choose_palette(
+        threads, stats.get("seed", 0) + version - 1
+    )  # each version recolours
     n = 0
     for position, (p, text) in enumerate(zip(plans, texts, strict=True)):
         number = 0 if p.type == "cover" else (n := n + 1)
@@ -440,11 +464,13 @@ async def run(
             **text,
             "facts": p.facts,
             "items": p.items,
-            "label": f"{number:02d}/{count:02d} · {year}" if number else f"{year}",
+            "label": card_label(number, count, year, "goals", version),
+            "set": info,
         }
         card = Card(
             year=year,
             mode="goals",
+            version=version,
             number=number,
             position=position,
             type=p.type,
@@ -455,4 +481,4 @@ async def run(
         )
         session.add(card)
     session.commit()
-    return {"cards": len(plans), "year": year}
+    return {"cards": len(plans), "year": year, "version": version}

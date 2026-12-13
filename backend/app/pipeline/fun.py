@@ -21,12 +21,20 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from sqlmodel import Session, delete, select
+from sqlmodel import Session, select
 
 from app import llm
 from app.models import Card, Chunk, Conversation, Message, Settings, Tag, Thread, ThreadEvidence
 from app.pipeline import art, prompts
-from app.pipeline.story import Plan, _fmt_hour, allowed, private_topics
+from app.pipeline.story import (
+    Plan,
+    _fmt_hour,
+    allowed,
+    card_label,
+    next_version,
+    private_topics,
+    set_info,
+)
 from app.services import (
     chronotype,
     conversations_in_window,
@@ -834,8 +842,11 @@ async def run(
 
     numbered = [p for p in plans if p.type != "cover"]
     count = len(numbered)
-    session.exec(delete(Card).where(Card.year == year, Card.mode == MODE))
-    palette = art.choose_palette(y.threads, y.stats.get("seed", 0) + 1)
+    version = next_version(session, year, MODE)
+    info = set_info(MODE, version, settings.model_story)
+    palette = art.choose_palette(
+        y.threads, y.stats.get("seed", 0) + version
+    )  # each version recolours
     n = 0
     for position, (p, text) in enumerate(zip(plans, texts, strict=True)):
         number = 0 if p.type == "cover" else (n := n + 1)
@@ -843,12 +854,14 @@ async def run(
             **text,
             "facts": p.facts,
             "items": p.items,
-            "label": f"{number:02d}/{count:02d} · {year} · FUN" if number else f"{year} · FUN",
+            "label": card_label(number, count, year, MODE, version),
+            "set": info,
         }
         session.add(
             Card(
                 year=year,
                 mode=MODE,
+                version=version,
                 number=number,
                 position=position,
                 type=p.type,
@@ -859,4 +872,4 @@ async def run(
             )
         )
     session.commit()
-    return {"cards": len(plans), "year": year, "mode": MODE}
+    return {"cards": len(plans), "year": year, "mode": MODE, "version": version}

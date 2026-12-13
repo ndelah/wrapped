@@ -3,10 +3,11 @@ import { api, MODES, type Card, type Mode, type ShelfEntry, type Sources } from 
 import { CardBack, CardFront } from '../cards/Card'
 import { download, exportPdf, fileName, storyPng } from '../cards/export'
 import { DESIGNS, setDesign, useDesign } from '../design'
+import { MODE_TAG, madeOn } from '../sets'
 
 const STATUS: Record<string, string> = { done: 'done', in_motion: 'in motion', on_the_table: 'still on the table', evolved: 'evolved' }
 
-export function SetView({ year, mode, onReveal, onOpen }: { year: number; mode: Mode; onReveal: () => void; onOpen: (mode: Mode) => void }) {
+export function SetView({ year, mode, version, onReveal, onOpen, onGone }: { year: number; mode: Mode; version?: number; onReveal: (version?: number) => void; onOpen: (mode: Mode, version?: number) => void; onGone: () => void }) {
   const [cards, setCards] = useState<Card[] | null>(null)
   const [open, setOpen] = useState<Card | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -16,10 +17,14 @@ export function SetView({ year, mode, onReveal, onOpen }: { year: number; mode: 
   const design = useDesign()
 
   useEffect(() => {
-    api.set(year, mode).then(setCards).catch((e: Error) => setError(e.message))
+    api.set(year, mode, version).then(setCards).catch((e: Error) => setError(e.message))
     api.shelf().then(setShelf).catch(() => {})
-  }, [year, mode])
+  }, [year, mode, version])
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const sets = new Set(shelf.filter((s) => s.year === year).map((s) => s.mode))
+  const versions = shelf.filter((s) => s.year === year && s.mode === mode)
+  const current = cards?.[0]?.version
+  const entry = versions.find((s) => s.version === current)
 
   const replace = (c: Card) => {
     setCards((cs) => cs?.map((x) => (x.id === c.id ? c : x)) ?? null)
@@ -46,7 +51,10 @@ export function SetView({ year, mode, onReveal, onOpen }: { year: number; mode: 
     <main className="page wide">
       <header className="pagehead row">
         <div>
-          <p className="eyebrow">{mode === 'fun' ? 'Your year in conversations' : 'Your goals set'}</p>
+          <p className="eyebrow">
+            {MODE_TAG[mode]}
+            {current ? ` · v${current}` : ''}
+          </p>
           <h1>{year}</h1>
           {sets.size > 1 && (
             <div className="segmented" role="radiogroup" aria-label="Set">
@@ -55,6 +63,38 @@ export function SetView({ year, mode, onReveal, onOpen }: { year: number; mode: 
                   {m.name}
                 </button>
               ))}
+            </div>
+          )}
+          {current && (
+            <div className="set-versions">
+              {versions.length > 1 && (
+                <select aria-label="Version" value={current} onChange={(e) => onOpen(mode, Number(e.target.value))}>
+                  {versions.map((v) => (
+                    <option key={v.version} value={v.version}>
+                      {`v${v.version}${v.latest ? ' (latest)' : ''} · ${madeOn(v.created)}`}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <span className="muted small">
+                {[entry ? `Made ${madeOn(entry.created)}` : null, entry?.model ? `with ${entry.model}` : null].filter(Boolean).join(' ')}
+              </span>
+              <button
+                className="ghost danger small"
+                disabled={!!busy}
+                onBlur={() => setConfirmDelete(false)}
+                onClick={() => {
+                  if (!confirmDelete) return setConfirmDelete(true)
+                  run('delete', async () => {
+                    await api.deleteSet(year, mode, current)
+                    const rest = versions.filter((v) => v.version !== current)
+                    if (rest.length) onOpen(mode, rest[0].version)
+                    else onGone()
+                  })
+                }}
+              >
+                {confirmDelete ? `Delete v${current} for good?` : 'Delete this version'}
+              </button>
             </div>
           )}
           <p className="lede">
@@ -69,7 +109,7 @@ export function SetView({ year, mode, onReveal, onOpen }: { year: number; mode: 
               </button>
             ))}
           </div>
-          <button onClick={onReveal}>Watch the reveal</button>
+          <button onClick={() => onReveal(version)}>Watch the reveal</button>
           <button
             className="ghost"
             disabled={!!busy}

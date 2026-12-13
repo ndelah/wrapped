@@ -6,6 +6,7 @@ import { Clock, Flow, H, HoloDefs, HoloSurface, Rings, W } from '../art/Art'
 import { getDesign, type Design } from '../design'
 import { SolarisBack, SolarisFront } from './SolarisCard'
 import { wrap } from './text'
+import { coverTag } from '../sets'
 
 const FONT = "Inter, 'Helvetica Neue', 'DejaVu Sans', Arial, sans-serif"
 const BLEED = 30
@@ -77,6 +78,11 @@ function FrontBody({ card, uid, anim }: { card: CardT; uid: string; anim?: boole
           <Flow art={art} anim={anim} />
           <In anim={anim} kind="a-fade" delay={2.2}>
             <rect x={-BLEED} y={560} width={W + 2 * BLEED} height={320 + BLEED} fill={p.bg} fillOpacity={0.82} />
+          </In>
+          <In anim={anim} delay={2.4}>
+            <text x={44} y={64} fontSize={18} letterSpacing={4} fill={p.ink} fillOpacity={0.85} fontWeight={700}>
+              {coverTag(card)}
+            </text>
           </In>
           <In anim={anim} delay={2.5}>
             <text x={40} y={700} fontSize={170} fontWeight={900} fill={p.ink} letterSpacing={-8}>

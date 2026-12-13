@@ -125,6 +125,12 @@ button.chip:hover:not(:disabled) { box-shadow: none; border-color: var(--ember);
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 28px; }
 .shelf-item { background: none; border: 0; padding: 0; color: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 10px; font-weight: 400; }
 .shelf-item svg { border-radius: 14px; box-shadow: 0 14px 40px rgba(0,0,0,0.5); }
+.shelf-year { margin-bottom: 44px; }
+.shelf-title { display: flex; align-items: center; gap: 10px; }
+.set-badge { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; border: 1px solid #3b2f45; color: var(--soft); }
+.set-badge.fun { background: var(--dusk); color: #120403; border-color: transparent; font-weight: 700; }
+.set-versions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.set-versions select { width: auto; }
 .empty { text-align: center; padding: 60px 0; color: var(--soft); }
 
 /* Reveal */

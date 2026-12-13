@@ -236,7 +236,26 @@ def test_fun_mode_alongside_goals(client, exports):
     assert "exhausted" not in blob and "salary" not in blob
 
     shelf = client.get("/api/sets").json()
-    assert {(e["year"], e["mode"]) for e in shelf} == {(2026, "goals"), (2026, "fun")}
+    assert {(e["year"], e["mode"], e["version"]) for e in shelf} == {
+        (2026, "goals", 1),
+        (2026, "fun", 1),
+    }
+
+    # Running again keeps the first fun set and adds version 2.
+    client.post("/api/pipeline/run", json={"from_stage": "story"})
+    _wait(client)
+    shelf = client.get("/api/sets").json()
+    funs = [e for e in shelf if e["mode"] == "fun"]
+    assert [(e["version"], e["latest"]) for e in funs] == [(2, True), (1, False)]
+    assert funs[0]["model"] == "demo/x"
+    latest = client.get("/api/sets/2026", params={"mode": "fun"}).json()
+    assert latest[0]["version"] == 2 and "V2" in latest[0]["back"]["label"]
+    assert latest[-2]["back"]["set"]["version"] == 2
+    v1 = client.get("/api/sets/2026", params={"mode": "fun", "version": 1}).json()
+    assert [c["id"] for c in v1] == [c["id"] for c in fun]
+    r = client.delete("/api/sets/2026", params={"mode": "fun", "version": 1})
+    assert r.status_code == 200
+    assert {e["version"] for e in client.get("/api/sets").json() if e["mode"] == "fun"} == {2}
 
 
 def test_fun_helpers():

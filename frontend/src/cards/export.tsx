@@ -77,11 +77,12 @@ export function download(blob: Blob, name: string) {
 
 export function fileName(card: Card, ext: string) {
   const n = card.number ? String(card.number).padStart(2, '0') : 'cover'
-  const set = card.mode && card.mode !== 'goals' ? `-${card.mode}` : ''
+  const set = `${card.mode && card.mode !== 'goals' ? `-${card.mode}` : ''}${card.version ? `-v${card.version}` : ''}`
   return `wrapped-${card.year}${set}-${n}-${card.type}.${ext}`
 }
 
 export async function exportPdf(year: number, cards: Card[], mode: Mode = 'goals') {
+  const version = cards[0]?.version
   const visible = cards.filter((c) => !c.hidden)
   const payload = visible.map((c) => ({
     number: c.number,
@@ -89,5 +90,5 @@ export async function exportPdf(year: number, cards: Card[], mode: Mode = 'goals
     back: svgMarkup(c, 'back', true),
     large: c.type === 'cover',
   }))
-  download(await api.pdf(year, mode, payload), `wrapped-${year}${mode === 'goals' ? '' : `-${mode}`}-print.pdf`)
+  download(await api.pdf(year, mode, version, payload), `wrapped-${year}${mode === 'goals' ? '' : `-${mode}`}${version ? `-v${version}` : ''}-print.pdf`)
 }
