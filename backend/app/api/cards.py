@@ -21,14 +21,20 @@ SessionDep = Annotated[Session, Depends(get_session)]
 @router.get("/sets")
 def shelf(session: SessionDep) -> list[dict]:
     rows = session.exec(
-        select(Card.year, func.count(), func.max(Card.created)).group_by(Card.year)
+        select(Card.year, Card.mode, func.count(), func.max(Card.created)).group_by(
+            Card.year, Card.mode
+        )
     ).all()
     out = []
-    for year, count, created in sorted(rows, reverse=True):
-        cover = session.exec(select(Card).where(Card.year == year, Card.type == "cover")).first()
+    order = {"goals": 0, "fun": 1}
+    for year, mode, count, created in sorted(rows, key=lambda r: (-r[0], order.get(r[1], 9))):
+        cover = session.exec(
+            select(Card).where(Card.year == year, Card.mode == mode, Card.type == "cover")
+        ).first()
         out.append(
             {
                 "year": year,
+                "mode": mode,
                 "cards": count,
                 "created": created,
                 "cover": cover.model_dump() if cover else None,
@@ -38,10 +44,12 @@ def shelf(session: SessionDep) -> list[dict]:
 
 
 @router.get("/sets/{year}")
-def card_set(year: int, session: SessionDep) -> list[Card]:
-    cards = session.exec(select(Card).where(Card.year == year).order_by(Card.position)).all()
+def card_set(year: int, session: SessionDep, mode: str = "goals") -> list[Card]:
+    cards = session.exec(
+        select(Card).where(Card.year == year, Card.mode == mode).order_by(Card.position)
+    ).all()
     if not cards:
-        raise HTTPException(404, f"No card set for {year} yet.")
+        raise HTTPException(404, f"No {mode} set for {year} yet.")
     return list(cards)
 
 
@@ -155,6 +163,7 @@ class PdfCard(BaseModel):
 
 class PdfRequest(BaseModel):
     year: int
+    mode: str = "goals"
     cards: list[PdfCard]
 
 
@@ -164,9 +173,12 @@ def export_pdf(req: PdfRequest) -> Response:
 
     if not req.cards:
         raise HTTPException(422, "No cards to export.")
+    suffix = "" if req.mode == "goals" else f"-{req.mode}"
     pdf = build_pdf([c.model_dump() for c in req.cards])
     return Response(
         pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="wrapped-{req.year}-print.pdf"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="wrapped-{req.year}{suffix}-print.pdf"'
+        },
     )

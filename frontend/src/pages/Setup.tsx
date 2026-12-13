@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type Estimate, type ImportBatch, type UploadResult, type Ping, type Providers, type Run, type Settings, type Stats } from '../api'
+import { api, MODES, type Mode, type Estimate, type ImportBatch, type UploadResult, type Ping, type Providers, type Run, type Settings, type Stats } from '../api'
 import { RunDetailsPanel } from './RunDetails'
 
 const STAGES = [
@@ -35,7 +35,7 @@ const CATEGORIES: [string, string, string][] = [
 
 const CURRENT_YEAR = new Date().getFullYear()
 
-const STAGE_NAMES: Record<string, string> = { tag: 'Chunk and tag', year: 'Year model', story: 'Story and cards' }
+const STAGE_NAMES: Record<string, string> = { tag: 'Chunk and tag', year: 'Year model', story: 'Cards' }
 
 const usd = (v: number | null | undefined) =>
   v === null || v === undefined ? 'unknown' : v < 0.01 ? (v === 0 ? '$0' : '< $0.01') : `$${v.toFixed(2)}`
@@ -49,7 +49,7 @@ function batchSummary(b: ImportBatch): string {
   return parts.join(', ')
 }
 
-export function Setup({ onDone }: { onDone: (year: number) => void }) {
+export function Setup({ onDone }: { onDone: (year: number, mode: Mode) => void }) {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [providers, setProviders] = useState<Providers | null>(null)
   const [imports, setImports] = useState<ImportBatch[]>([])
@@ -114,7 +114,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
     if (running || !wasRunning.current) return
     wasRunning.current = false
     const story = runs.find((r) => r.stage === 'story')
-    if (story?.status === 'done' && stats) onDone(stats.window.label)
+    if (story?.status === 'done' && stats) onDone(stats.window.label, story.mode ?? 'goals')
   }, [running, runs, stats, onDone])
 
   const save = async (patch: Partial<Settings>) => {
@@ -358,6 +358,15 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
 
       <section className="panel">
         <h2>5 · Run</h2>
+        <div className="mode-pick" role="radiogroup" aria-label="Which set">
+          {MODES.map((m) => (
+            <button key={m.id} role="radio" aria-checked={settings.mode === m.id} className={`mode-option ${settings.mode === m.id ? 'on' : ''}`} disabled={running} onClick={() => save({ mode: m.id })}>
+              <b>{m.name}</b>
+              <span>{m.blurb}</span>
+            </button>
+          ))}
+        </div>
+        <p className="muted small">Both sets share the same analysis, so once one is made the other only costs the card writing. Each is kept on your shelf.</p>
         <div className="row-actions">
           <button className="ghost" disabled={!!busy || running || !stats?.conversations} onClick={async () => setEstimate((await guard('estimate', () => api.estimate())) ?? null)}>
             {busy === 'estimate' ? 'Estimating…' : 'Estimate cost'}
@@ -370,7 +379,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
                 await pollStatus()
               }}
             >
-              Make my cards
+              Make my {settings.mode === 'fun' ? 'fun' : 'goals'} set
             </button>
           ) : (
             <button className="danger" onClick={() => api.cancel().then(pollStatus)}>
@@ -379,7 +388,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
           )}
           {!running && latest.year?.status === 'done' && (
             <button className="ghost" onClick={async () => { await guard('run', () => api.run('story')); await pollStatus() }}>
-              Rewrite cards only
+              {settings.mode === 'fun' ? 'Write the fun set only' : 'Write the goals set only'}
             </button>
           )}
         </div>
@@ -426,7 +435,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
           return (
             <div key={stage} className="progress">
               <div className="progress-head">
-                <span>{STAGE_NAMES[stage]}</span>
+                <span>{STAGE_NAMES[stage]}{stage === 'story' && r.mode ? ` · ${r.mode === 'fun' ? 'fun set' : 'goals set'}` : ''}</span>
                 <span className={r.status === 'failed' ? 'error' : 'muted'}>
                   {r.status === 'running' ? `${r.done}/${r.total}` : r.status} · {usd(r.cost)}
                 </span>

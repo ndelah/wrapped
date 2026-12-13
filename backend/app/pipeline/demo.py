@@ -152,7 +152,7 @@ def _card(payload: dict[str, Any]) -> dict[str, Any]:
     f = payload.get("facts", {})
     t = payload.get("card_type", "")
     year = payload.get("year", "")
-    name = f.get("theme") or f.get("name") or ""
+    name = f.get("theme") or f.get("name") or f.get("topic") or ""
     lines = {
         "top_theme": (f"You spent {year} on {name.lower()}.", "Your top theme"),
         "obsession_month": (
@@ -177,6 +177,32 @@ def _card(payload: dict[str, Any]) -> dict[str, Any]:
         "cover": (f"A year of {name.lower() or 'curiosity'} and follow-through.", str(year)),
         "letter": ("Dear next-year you.", "Letter"),
         "hard_stretch": ("The stretch you got through.", "Hard stretch"),
+        # Fun set
+        "big_numbers": (
+            f"{f.get('words_typed', 0):,} words typed. That's {f.get('novels_typed', 0)} novels.",
+            "The numbers",
+        ),
+        "top_day": (f"{f.get('date', '')}: {f.get('messages', 0)} messages.", "Your top day"),
+        "longest_chat": (f"{f.get('your_messages', 0)} messages in one go.", "Longest chat"),
+        "top_topics": ("Your top five topics.", "Top topics"),
+        "number_one": (
+            f"{f.get('topic', '')} took {f.get('share_percent', 0)}% of your year.",
+            "Number one",
+        ),
+        "clock": (f"Peak hour: {f.get('peak_hour_label', '')}.", f.get("label", "AI clock")),
+        "binge_weekend": (f"{f.get('messages', 0)} messages in one weekend.", "Binge weekend"),
+        "new_obsession": (f"{f.get('topic', '')} came out of nowhere.", "New obsession"),
+        "ride_or_die": (
+            f"{f.get('topic', '')}: {f.get('months_present', 0)} months out of 12.",
+            "Ride or die",
+        ),
+        "question_style": (f"Mostly: {f.get('top', '')}.", "Question style"),
+        "politeness": (f"{f.get('thanks', 0)} thank-yous to a robot.", "Politeness score"),
+        "still_broken": (f'"It still doesn\'t work" x{f.get("times", 0)}.', "Still broken"),
+        "superlatives": ("The superlatives.", "Superlatives"),
+        "model_split": ("Who you asked for what.", "Claude vs ChatGPT"),
+        "micro_genres": ("Your micro-genres.", "Micro-genres"),
+        "prediction": ("Next year you'll probably ask more.", "Prediction"),
     }
     line, title = lines.get(t, ("A moment from your year.", t.replace("_", " ").title()))
     body = (
@@ -200,6 +226,28 @@ def _archetype(payload: dict[str, Any]) -> dict[str, Any]:
     return {"archetype": "The Explorer", "reason": "You followed your curiosity."}
 
 
+def _fun_picks(payload: dict[str, Any]) -> dict[str, Any]:
+    qs = payload.get("one_offs", [])
+    longest = max(range(len(qs)), key=lambda i: len(qs[i]["question"]), default=-1)
+    shortest = min(range(len(qs)), key=lambda i: len(qs[i]["question"]), default=-1)
+    topics = [t["topic"] for t in payload.get("topics", [])][:3]
+    return {
+        "weirdest": {"index": longest, "why": "The longest one-off of the year."},
+        "one_and_done": {"index": shortest, "why": "Short and to the point."},
+        "micro_genres": [
+            {"name": f"late night {t.lower()}", "blurb": f"Everything {t.lower()}, after dark."}
+            for t in topics
+        ],
+    }
+
+
+def _fun_archetype(payload: dict[str, Any]) -> dict[str, Any]:
+    clock = (payload.get("clock") or {}).get("label", "")
+    if clock == "Night owl":
+        return {"archetype": "The Night Shift", "reason": "Your best ideas showed up after dark."}
+    return {"archetype": "The Tinkerer", "reason": "You kept poking at things until they worked."}
+
+
 def respond(task: str, payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "tag": _tag,
@@ -208,4 +256,6 @@ def respond(task: str, payload: dict[str, Any]) -> dict[str, Any]:
         "card": _card,
         "check": lambda p: {"ok": True},
         "archetype": _archetype,
+        "fun_picks": _fun_picks,
+        "fun_archetype": _fun_archetype,
     }[task](payload)

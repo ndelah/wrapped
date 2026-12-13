@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from app import llm
 from app.db import get_engine
 from app.models import Run, Thread
-from app.pipeline import story, tag, yearmodel
+from app.pipeline import fun, story, tag, yearmodel
 from app.services import compute_stats, get_settings
 
 log = logging.getLogger("wrapped.pipeline")
@@ -49,7 +49,8 @@ async def _run(stages: list[str]) -> None:
         for stage in stages:
             settings = get_settings(session)
             model = getattr(settings, MODEL_FIELD[stage])
-            run = Run(stage=stage, model=model)
+            mode = settings.mode if stage == "story" else None
+            run = Run(stage=stage, model=model, mode=mode)
             session.add(run)
             session.commit()
             session.refresh(run)
@@ -70,7 +71,8 @@ async def _run(stages: list[str]) -> None:
                     session.commit()
 
             try:
-                result = await MODULES[stage].run(session, usage, progress)
+                module = fun if mode == "fun" else MODULES[stage]
+                result = await module.run(session, usage, progress)
                 run.status = "done"
                 run.details = result.pop("_details", None)
                 run.message = ", ".join(f"{v} {k}" for k, v in result.items())
