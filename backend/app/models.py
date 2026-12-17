@@ -172,6 +172,7 @@ class Run(SQLModel, table=True):
     done: int = 0
     total: int = 0
     message: str | None = None
+    details: dict | None = Field(default=None, sa_column=Column(JSON))  # what went wrong
 
 
 SENSITIVE_CATEGORIES = [

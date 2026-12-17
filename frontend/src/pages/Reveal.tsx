@@ -3,12 +3,16 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { api, type Card } from '../api'
 import { Flow } from '../art/Art'
 import { CardBack, CardFront } from '../cards/Card'
+import { solarisRamp } from '../art/solaris'
+import { SolarisCoverArt } from '../cards/SolarisCard'
+import { useDesign } from '../design'
 
 export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
   const [cards, setCards] = useState<Card[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [i, setI] = useState(-1) // -1 = intro, cards.length = outro
   const [flipped, setFlipped] = useState(false)
+  const design = useDesign()
 
   useEffect(() => {
     api
@@ -41,13 +45,15 @@ export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
   if (!cards) return <div className="reveal" />
 
   const cover = cards.find((c) => c.type === 'cover')
-  const bg = cards[Math.max(0, Math.min(i, n - 1))]?.art.palette.bg ?? '#0d0c0b'
+  const shown = cards[Math.max(0, Math.min(i, n - 1))]
+  const bg = (shown && (design === 'solaris' ? solarisRamp(shown).stops[0] : shown.art.palette.bg)) ?? '#0d0c0b'
+  const ambient = (c: Card | undefined) => (c ? (design === 'solaris' ? solarisRamp(c).stops.slice(3, 6) : c.art.palette.accents.slice(0, 3)) : [])
   const card = i >= 0 && i < n ? cards[i] : null
 
   return (
     <div className="reveal" style={{ background: bg }}>
       <div className="ambient" aria-hidden>
-        {(card ?? cover ?? cards[0])?.art.palette.accents.slice(0, 3).map((c, k) => (
+        {ambient(card ?? cover ?? cards[0]).map((c, k) => (
           <span key={`${card?.id ?? 'x'}-${k}`} style={{ background: c, animationDelay: `${-k * 7}s` }} />
         ))}
       </div>
@@ -65,10 +71,10 @@ export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
           <motion.div key="intro" className="reveal-intro" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.08 }} onClick={() => go(1)}>
             {cover && (
               <svg viewBox="0 0 630 880" className="intro-art" preserveAspectRatio="xMidYMid slice">
-                <Flow art={cover.art} anim unfold={3.2} />
+                {design === 'solaris' ? <SolarisCoverArt card={cover} anim /> : <Flow art={cover.art} anim unfold={3.2} />}
               </svg>
             )}
-            <div className="intro-text" style={cover ? ({ color: cover.art.palette.ink, '--halo': cover.art.palette.bg } as React.CSSProperties) : undefined}>
+            <div className="intro-text" style={cover ? ((design === 'solaris' ? ({ color: '#fff6ea', '--halo': 'rgba(18, 6, 28, 0.38)', textShadow: '0 4px 40px rgba(18, 6, 28, 0.45)' } as React.CSSProperties) : { color: cover.art.palette.ink, '--halo': cover.art.palette.bg }) as React.CSSProperties) : undefined}>
               <p className="eyebrow">Your year in AI conversations</p>
               <h1>{year}</h1>
               <p>{n} cards. Tap to open the pack.</p>
@@ -87,10 +93,10 @@ export function Reveal({ year, onExit }: { year: number; onExit: () => void }) {
           >
             <div className={`flip ${flipped ? 'flipped' : ''} ${card.type === 'archetype' ? 'holo' : ''}`} onClick={() => setFlipped((f) => !f)}>
               <div className="face front">
-                <CardFront card={card} anim />
+                <CardFront card={card} anim design={design} />
               </div>
               <div className="face back">
-                <CardBack card={card} />
+                <CardBack card={card} design={design} />
               </div>
             </div>
             <p className="reveal-hint">Tap the card to turn it over</p>

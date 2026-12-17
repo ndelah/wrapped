@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Estimate, type ImportBatch, type Ping, type Providers, type Run, type Settings, type Stats } from '../api'
+import { RunDetailsPanel } from './RunDetails'
 
 const STAGES = [
   ['model_tag', 'Chunk and tag', 'Small and cheap, good at JSON. Runs once per chunk.'],
@@ -399,6 +400,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
                 <div style={{ width: `${pct}%` }} className={r.status} />
               </div>
               {r.message && <small className={r.status === 'failed' ? 'error' : 'muted'}>{r.message}</small>}
+              {r.details && <RunDetailsPanel details={r.details} failed={r.status === 'failed'} />}
             </div>
           )
         })}

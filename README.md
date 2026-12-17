@@ -1,12 +1,12 @@
 # Wrapped
 
 A self-hosted, Spotify Wrapped-style recap of a year of your AI conversations, as a numbered
-trading card set with generative art. Runs as one Docker container on your own machine, with your
+trading card set in the Solaris gradient club design (grainy glowing gradients; the earlier generative art stays available as an alternative). Runs as one Docker container on your own machine, with your
 own API key or a local model. Your data never leaves the box except for calls to the model
 provider you choose.
 
 **Status:** v1 feature-complete on synthetic data. Import, the four-stage pipeline, the 15-card
-set with generative art, the reveal, the shelf, preview with edit/hide/sources, and 9:16 PNG and
+set in the Solaris design (generative as an option), the reveal, the shelf, preview with edit/hide/sources, and 9:16 PNG and
 print PDF exports all work. Not yet checked against real exports or real model output.
 
 ## Run it
@@ -42,7 +42,7 @@ cd frontend && npm run lint && npm run build
 ## Layout
 
 - `backend/` FastAPI, SQLModel (SQLite) and LiteLLM. `app/models.py` holds every table in the plan.
-- `frontend/` Vite, React and TypeScript. `src/art/` holds the seeded generative art.
+- `frontend/` Vite, React and TypeScript. `src/art/` holds the card art: `solaris.ts` (main design) and `Art.tsx` (generative alternative).
 - `Dockerfile` multi-stage build: React build, Python deps, slim runtime serving both on one port.
 
 ## How it works

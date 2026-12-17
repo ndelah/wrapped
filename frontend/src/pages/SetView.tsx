@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type Card, type Sources } from '../api'
 import { CardBack, CardFront } from '../cards/Card'
 import { download, exportPdf, fileName, storyPng } from '../cards/export'
+import { DESIGNS, setDesign, useDesign } from '../design'
 
 const STATUS: Record<string, string> = { done: 'done', in_motion: 'in motion', on_the_table: 'still on the table', evolved: 'evolved' }
 
@@ -11,6 +12,7 @@ export function SetView({ year, onReveal }: { year: number; onReveal: () => void
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [hover, setHover] = useState<number | null>(null)
+  const design = useDesign()
 
   useEffect(() => {
     api.set(year).then(setCards).catch((e: Error) => setError(e.message))
@@ -48,6 +50,13 @@ export function SetView({ year, onReveal }: { year: number; onReveal: () => void
           </p>
         </div>
         <div className="row-actions">
+          <div className="segmented" role="radiogroup" aria-label="Design">
+            {DESIGNS.map((d) => (
+              <button key={d.id} role="radio" aria-checked={design === d.id} className={design === d.id ? 'on' : ''} title={d.blurb} onClick={() => setDesign(d.id)}>
+                {d.name}
+              </button>
+            ))}
+          </div>
           <button onClick={onReveal}>Watch the reveal</button>
           <button
             className="ghost"
@@ -76,7 +85,7 @@ export function SetView({ year, onReveal }: { year: number; onReveal: () => void
             onMouseEnter={() => setHover(c.id)}
             onMouseLeave={() => setHover((h) => (h === c.id ? null : h))}
           >
-            <CardFront key={hover === c.id ? 'a' : 's'} card={c} anim={hover === c.id} />
+            <CardFront key={`${design}-${hover === c.id ? 'a' : 's'}`} card={c} anim={hover === c.id} design={design} />
             {c.hidden && <span className="badge">Hidden</span>}
             {c.edited && !c.hidden && <span className="badge">Edited</span>}
           </button>
@@ -94,6 +103,7 @@ function Detail({ card, onClose, onChange }: { card: Card; onClose: () => void; 
   const [body, setBody] = useState(card.back.body)
   const [sources, setSources] = useState<Sources | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const design = useDesign()
   const dirty = title !== card.back.title || line !== card.back.line || body !== card.back.body
 
   useEffect(() => {
@@ -114,8 +124,8 @@ function Detail({ card, onClose, onChange }: { card: Card; onClose: () => void; 
           </button>
         </div>
         <div className="faces">
-          <CardFront card={card} anim />
-          <CardBack card={card} />
+          <CardFront key={design} card={card} anim design={design} />
+          <CardBack card={card} design={design} />
         </div>
         {error && <p className="error">{error}</p>}
         <label>

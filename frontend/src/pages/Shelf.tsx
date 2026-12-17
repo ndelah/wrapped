@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api, type ShelfEntry } from '../api'
 import { CardFront } from '../cards/Card'
+import { useDesign } from '../design'
 
 export function Shelf({ onOpen, onSetup }: { onOpen: (year: number) => void; onSetup: () => void }) {
   const [sets, setSets] = useState<ShelfEntry[] | null>(null)
+  const design = useDesign()
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export function Shelf({ onOpen, onSetup }: { onOpen: (year: number) => void; onS
       <div className="shelf">
         {sets?.map((s) => (
           <button key={s.year} className="shelf-item" onClick={() => onOpen(s.year)}>
-            {s.cover ? <CardFront card={s.cover} /> : <div className="placeholder">{s.year}</div>}
+            {s.cover ? <CardFront card={s.cover} design={design} /> : <div className="placeholder">{s.year}</div>}
             <span>
               <b>{s.year}</b> · {s.cards} cards
             </span>
