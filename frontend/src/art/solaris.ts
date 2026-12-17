@@ -6,6 +6,8 @@
 // Every field is a value t in [0, 1] that indexes a dark-to-light colour ramp; the grain
 // is noise added to t before the lookup, which gives the dithered, riso-like texture.
 
+import { renderStill } from './gl/renderer'
+
 export type Ramp = { name: string; stops: string[] }
 
 // Dark to light. One ramp per set, picked from the set's generative palette.
@@ -44,6 +46,11 @@ export type Motif =
   | { kind: 'liquid'; zoom?: number }
   | { kind: 'rays'; count: number; dome?: number }
   | { kind: 'arcs'; width?: number }
+  /** A dark, faintly clouded field for cards that carry orbs. */
+  | { kind: 'void' }
+
+/** A glowing orb drawn into the field (GL only), in field units: x across, y down, r radius. */
+export type OrbSpec = { x: number; y: number; r: number; phase?: number }
 
 export type FieldSpec = {
   motif: Motif
@@ -54,6 +61,7 @@ export type FieldSpec = {
   /** Flip the ramp (light end becomes dark). */
   invert?: boolean
   grain?: number
+  orbs?: OrbSpec[]
 }
 
 // ---------- noise ----------
@@ -174,6 +182,8 @@ function field(spec: FieldSpec): Field {
         return clamp(0.42 + 0.22 * (1 - Y / A) + 0.4 * near + 0.38 * ray * (0.4 + 0.6 * near) + warp(X, Y))
       }
     }
+    case 'void':
+      return (X, Y) => 0.02 + 0.09 * smooth(0.35, 0.9, fbm(X * 1.6, Y * 1.6, seed + 13))
     case 'arcs': {
       const w = m.width ?? 0.075
       return (X, Y, A) => {
@@ -234,6 +244,14 @@ export function renderField(spec: FieldSpec, w: number, h: number, bleed = 0, sc
   const hit = cache.get(key)
   if (hit) return hit
   if (typeof document === 'undefined') return ''
+
+  // The GPU renderer draws the poster as the first frame of the live loop, with real bloom.
+  const still = renderStill(spec, { w, h, bleed }, Math.round((w + 2 * bleed) * scale), Math.round((h + 2 * bleed) * scale))
+  if (still) {
+    if (cache.size > 60) cache.delete(cache.keys().next().value as string)
+    cache.set(key, still)
+    return still
+  }
 
   const PW = Math.round((w + 2 * bleed) * scale)
   const PH = Math.round((h + 2 * bleed) * scale)
