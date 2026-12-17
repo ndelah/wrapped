@@ -110,3 +110,7 @@ cd frontend && npm run lint && npm run build
    Art parameters come from `app/pipeline/art.py`; the React app draws them (`src/art`).
 
 Synthetic exports for development: `uv run python -m app.fixtures.synthetic --out ./exports`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
