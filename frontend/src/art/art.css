@@ -190,3 +190,77 @@
 @media (prefers-reduced-motion: reduce) {
   .a-solglow { display: none; }
 }
+
+/* Solaris, live: the card art loops in the app (never in exports). Transforms and opacity
+   only; cards pause while scrolled out of view. */
+svg.live.offscreen * { animation-play-state: paused !important; }
+.l-breathe { animation: l-breathe 9s ease-in-out infinite alternate; }
+@keyframes l-breathe {
+  from { transform: scale(1) rotate(0deg); }
+  to { transform: scale(1.05) rotate(0.8deg); }
+}
+.l-bands { animation: l-bands 2.6s ease-in-out infinite alternate; }
+@keyframes l-bands {
+  from { transform: scaleY(0.99); }
+  to { transform: scaleY(1.07); }
+}
+.l-bandsglow { animation: l-bandsglow 3.9s ease-in-out infinite alternate; }
+@keyframes l-bandsglow {
+  from { opacity: 0; transform: scaleY(1); }
+  to { opacity: 0.55; transform: scaleY(1.12); }
+}
+.l-shaft { animation: l-shaft 9s ease-in-out infinite; }
+@keyframes l-shaft {
+  0% { transform: translateX(0); opacity: 0; }
+  10% { opacity: 1; }
+  60% { transform: translateX(780px); opacity: 1; }
+  70%, 100% { transform: translateX(780px); opacity: 0; }
+}
+.l-liquid { animation: l-liquid 16s ease-in-out infinite alternate; }
+@keyframes l-liquid {
+  from { transform: translate(-1.6%, -1.2%) rotate(-1.2deg) scale(1.1); }
+  to { transform: translate(1.6%, 1.2%) rotate(1.2deg) scale(1.16); }
+}
+.l-liquid2 { animation: l-liquid2 11s ease-in-out infinite alternate; }
+@keyframes l-liquid2 {
+  from { transform: translate(2%, -1.5%) rotate(2deg) scale(1.18); opacity: 0.15; }
+  to { transform: translate(-2%, 1.5%) rotate(-2.5deg) scale(1.1); opacity: 0.55; }
+}
+.l-rays { animation: l-rays 12s ease-in-out infinite alternate; }
+@keyframes l-rays {
+  from { transform: rotate(-3deg); opacity: 0.15; }
+  to { transform: rotate(3deg); opacity: 0.6; }
+}
+.l-glow { animation: l-glow 4.5s ease-in-out infinite alternate; }
+@keyframes l-glow {
+  from { opacity: 0.2; transform: scale(0.88); }
+  to { opacity: 0.85; transform: scale(1.12); }
+}
+.l-ripple { animation: l-ripple 6s ease-out infinite; opacity: 0; }
+@keyframes l-ripple {
+  0% { transform: scale(0.9); opacity: 0; }
+  12% { opacity: 0.55; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+.l-ring { animation: l-ring 16s linear infinite; }
+.l-ring.rev { animation-direction: reverse; }
+@keyframes l-ring {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.l-shine { animation: l-shine 9s ease-in-out infinite; }
+@keyframes l-shine {
+  0% { transform: translateX(0); }
+  45%, 100% { transform: translateX(1500px); }
+}
+.l-grain { animation: l-grain 0.6s steps(1) infinite; }
+@keyframes l-grain {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-37px, 23px); }
+  50% { transform: translate(29px, -41px); }
+  75% { transform: translate(-13px, -19px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class^='l-'], [class*=' l-'] { animation: none !important; }
+  .l-ripple, .l-shine, .l-shaft, .l-bandsglow, .l-glow, .l-ring, .l-liquid2, .l-rays { display: none; }
+}

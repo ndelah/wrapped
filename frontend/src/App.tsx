@@ -4,23 +4,19 @@ import { Reveal } from './pages/Reveal'
 import { SetView } from './pages/SetView'
 import { Setup } from './pages/Setup'
 import { Shelf } from './pages/Shelf'
+import { setPath } from './sets'
 
-type Route =
-  | { name: 'setup' }
-  | { name: 'shelf' }
-  | { name: 'set'; year: number; mode: Mode }
-  | { name: 'reveal'; year: number; mode: Mode }
+type SetRef = { year: number; mode: Mode; version?: number }
+type Route = { name: 'setup' } | { name: 'shelf' } | ({ name: 'set' } & SetRef) | ({ name: 'reveal' } & SetRef)
 
 function parse(hash: string): Route {
-  const [, name, year, mode] = hash.replace(/^#/, '').split('/')
+  const [, name, year, mode, version] = hash.replace(/^#/, '').split('/')
   const m: Mode = mode === 'fun' ? 'fun' : 'goals'
-  if ((name === 'set' || name === 'reveal') && Number(year)) return { name, year: Number(year), mode: m }
+  const v = Number(version) || undefined
+  if ((name === 'set' || name === 'reveal') && Number(year)) return { name, year: Number(year), mode: m, version: v }
   if (name === 'shelf') return { name: 'shelf' }
   return { name: 'setup' }
 }
-
-/** `#/set/2026` for the goals set (older links keep working), `#/set/2026/fun` for the fun one. */
-const setPath = (page: 'set' | 'reveal', year: number, mode: Mode) => `/${page}/${year}${mode === 'goals' ? '' : `/${mode}`}`
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parse(window.location.hash))
@@ -36,7 +32,15 @@ export default function App() {
   }, [])
 
   if (route.name === 'reveal')
-    return <Reveal key={`${route.year}-${route.mode}`} year={route.year} mode={route.mode} onExit={() => go(setPath('set', route.year, route.mode))} />
+    return (
+      <Reveal
+        key={`${route.year}-${route.mode}-${route.version ?? 'latest'}`}
+        year={route.year}
+        mode={route.mode}
+        version={route.version}
+        onExit={() => go(setPath('set', route.year, route.mode, route.version))}
+      />
+    )
 
   return (
     <>
@@ -52,9 +56,17 @@ export default function App() {
         </a>
       </nav>
       {route.name === 'setup' && <Setup onDone={(y, m) => go(setPath('reveal', y, m))} />}
-      {route.name === 'shelf' && <Shelf onOpen={(y, m) => go(setPath('set', y, m))} onSetup={() => go('/')} />}
+      {route.name === 'shelf' && <Shelf onOpen={(y, m, v) => go(setPath('set', y, m, v))} onSetup={() => go('/')} />}
       {route.name === 'set' && (
-        <SetView key={`${route.year}-${route.mode}`} year={route.year} mode={route.mode} onReveal={() => go(setPath('reveal', route.year, route.mode))} onOpen={(m) => go(setPath('set', route.year, m))} />
+        <SetView
+          key={`${route.year}-${route.mode}-${route.version ?? 'latest'}`}
+          year={route.year}
+          mode={route.mode}
+          version={route.version}
+          onReveal={(v) => go(setPath('reveal', route.year, route.mode, v))}
+          onOpen={(m, v) => go(setPath('set', route.year, m, v))}
+          onGone={() => go('/shelf')}
+        />
       )}
     </>
   )

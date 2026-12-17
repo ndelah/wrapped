@@ -218,8 +218,28 @@ def test_fun_mode_alongside_goals(client, exports):
 
     fun = client.get("/api/sets/2026", params={"mode": "fun"}).json()
     types = [c["type"] for c in fun]
-    for t in ("big_numbers", "top_topics", "clock", "superlatives", "archetype", "prediction"):
+    for t in (
+        "big_numbers",
+        "top_topics",
+        "clock",
+        "superlatives",
+        "archetype",
+        "prediction",
+        "topic_river",
+        "rabbit_hole",
+        "learning_curve",
+        "your_verbs",
+        "tone_shift",
+        "asked_twice",
+        "places",
+        "year_as_book",
+        "playlist",
+        "question_for_next_year",
+    ):
         assert t in types, types
+    assert "swearing" not in types and "health" not in types  # both off by default
+    river = next(c for c in fun if c["type"] == "topic_river")
+    assert river["art"]["layout"] == "river" and len(river["art"]["streams"]) >= 3
     assert types[-2:] == ["cover", "prediction"]
     assert all(c["mode"] == "fun" for c in fun)
     # The goals set is untouched.
@@ -236,7 +256,26 @@ def test_fun_mode_alongside_goals(client, exports):
     assert "exhausted" not in blob and "salary" not in blob
 
     shelf = client.get("/api/sets").json()
-    assert {(e["year"], e["mode"]) for e in shelf} == {(2026, "goals"), (2026, "fun")}
+    assert {(e["year"], e["mode"], e["version"]) for e in shelf} == {
+        (2026, "goals", 1),
+        (2026, "fun", 1),
+    }
+
+    # Running again keeps the first fun set and adds version 2.
+    client.post("/api/pipeline/run", json={"from_stage": "story"})
+    _wait(client)
+    shelf = client.get("/api/sets").json()
+    funs = [e for e in shelf if e["mode"] == "fun"]
+    assert [(e["version"], e["latest"]) for e in funs] == [(2, True), (1, False)]
+    assert funs[0]["model"] == "demo/x"
+    latest = client.get("/api/sets/2026", params={"mode": "fun"}).json()
+    assert latest[0]["version"] == 2 and "V2" in latest[0]["back"]["label"]
+    assert latest[-2]["back"]["set"]["version"] == 2
+    v1 = client.get("/api/sets/2026", params={"mode": "fun", "version": 1}).json()
+    assert [c["id"] for c in v1] == [c["id"] for c in fun]
+    r = client.delete("/api/sets/2026", params={"mode": "fun", "version": 1})
+    assert r.status_code == 200
+    assert {e["version"] for e in client.get("/api/sets").json() if e["mode"] == "fun"} == {2}
 
 
 def test_fun_helpers():
@@ -261,3 +300,39 @@ def test_fun_helpers():
     assert fun.STILL_BROKEN.search("ça marche toujours pas")
     assert not fun.STILL_BROKEN.search("this works great")
     assert fun.top_words(["sourdough sourdough starter", "sourdough"], 1) == [("sourdough", 3)]
+
+
+def test_fun_tone_toggles(client, exports):
+    client.patch(
+        "/api/settings",
+        json={"year": 2026, "model_tag": "demo/x", "model_year": "demo/x", "model_story": "demo/x"},
+    )
+    assert client.patch("/api/settings", json={"fun_tone": {"nope": True}}).status_code == 422
+    s = client.patch(
+        "/api/settings", json={"mode": "fun", "fun_tone": {"spicy": True, "swearing": True}}
+    ).json()
+    assert s["fun_tone"] == {"spicy": True, "swearing": True}
+    s = client.patch("/api/settings", json={"fun_tone": {"spicy": False}}).json()
+    assert s["fun_tone"] == {"spicy": False, "swearing": True}
+    _upload(client, exports)
+    client.post("/api/pipeline/run", json={})
+    _wait(client)
+    types = [c["type"] for c in client.get("/api/sets/2026", params={"mode": "fun"}).json()]
+    assert "swearing" in types
+
+
+def test_fun_stats_helpers():
+    from app.pipeline import fun_stats as fs
+
+    assert fs.language_of("Comment est-ce que je peux faire ça avec Docker ?") == "French"
+    assert fs.language_of("How do I do this with the router?") == "English"
+    assert fs.is_mixed("Comment je fais pour fix the bug with the router, c'est chiant")
+    t = fs.typos(["I restarted the router"] * 40 + ["the rotuer is down"])
+    assert t["typo_of_the_year"]["meant"] == "router"
+    assert fs.emoji_stats(["nice 🔥🔥", "ok 😅"])["total"] == 3
+    assert fs.leading_verbs(["Fix this", "can you explain it", "fix that"])[0] == {
+        "verb": "fix",
+        "times": 2,
+    }
+    assert fs.delegation(["Write me a poem", "Why is the sky blue"])["teach_me"] == 1
+    assert fs.caps_and_bangs(["WHY IS THIS BROKEN", "ok!!!"])["longest_bang_run"] == 3
