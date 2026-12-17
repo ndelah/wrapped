@@ -14,7 +14,15 @@ from app.db import get_engine, get_session
 from app.importers import ImportFormatError, SkippedExport
 from app.models import ImportBatch, Settings, Thread
 from app.pipeline import runner
-from app.services import compute_stats, get_settings, import_export, read_stats, years_available
+from app.services import (
+    batch_holdings,
+    compute_stats,
+    get_settings,
+    import_export,
+    read_stats,
+    remove_import,
+    years_available,
+)
 
 router = APIRouter(prefix="/api")
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -53,10 +61,33 @@ def upload(session: SessionDep, files: Annotated[list[UploadFile], File()]) -> d
 def list_imports(session: SessionDep) -> dict:
     batches = session.exec(select(ImportBatch).order_by(ImportBatch.id.desc())).all()
     settings = get_settings(session)
+    held = batch_holdings(session)
+    dupes: dict[tuple[str, str], int] = {}
+    for b in batches:
+        dupes[(b.source, b.file_name)] = dupes.get((b.source, b.file_name), 0) + 1
     return {
-        "imports": [b.model_dump() for b in batches],
+        "imports": [
+            b.model_dump()
+            | {
+                "held": held.get(b.id, {"conversations": 0, "notes": 0}),
+                "duplicate": dupes[(b.source, b.file_name)] > 1,
+            }
+            for b in batches
+        ],
         "years": years_available(session, settings),
     }
+
+
+@router.delete("/imports/{batch_id}")
+def delete_import(batch_id: int, session: SessionDep) -> dict:
+    """Remove one import. A duplicate hands its data to the other copy; otherwise it is deleted."""
+    if runner.is_running():
+        raise HTTPException(409, "Stop the current run first.")
+    try:
+        result = remove_import(session, batch_id)
+    except KeyError as exc:
+        raise HTTPException(404, "No such import.") from exc
+    return result | {"stats": compute_stats(session)}
 
 
 @router.post("/demo")

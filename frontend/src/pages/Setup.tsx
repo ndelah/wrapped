@@ -247,12 +247,36 @@ export function Setup({ onDone }: { onDone: (year: number, mode: Mode) => void }
         {imports.length > 0 && (
           <table className="table">
             <tbody>
-              {imports.slice(0, 6).map((b) => (
+              {imports.map((b) => (
                 <tr key={b.id}>
                   <td className="cap">{b.source}</td>
-                  <td>{b.file_name}</td>
+                  <td>
+                    {b.file_name}
+                    {b.duplicate && <span className="muted"> · imported more than once</span>}
+                  </td>
                   <td className="num">{batchSummary(b)}</td>
                   <td className="num muted">{b.conversations > 0 ? `${b.new_conversations} new` : ''}</td>
+                  <td className="num">
+                    <button
+                      className="ghost danger"
+                      disabled={!!busy || running}
+                      title="Remove this import"
+                      onClick={async () => {
+                        const held = b.held ? b.held.conversations + b.held.notes : 0
+                        const msg = b.duplicate
+                          ? `Remove this copy of ${b.file_name}? Your conversations stay, kept by the other copy.`
+                          : `Remove ${b.file_name}? This deletes the ${held} conversations and notes it brought in. Card sets already made are kept.`
+                        if (!window.confirm(msg)) return
+                        const r = await guard(`remove-${b.id}`, () => api.removeImport(b.id))
+                        if (r) {
+                          setEstimate(null)
+                          await refreshData()
+                        }
+                      }}
+                    >
+                      {busy === `remove-${b.id}` ? 'Removing…' : 'Remove'}
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
