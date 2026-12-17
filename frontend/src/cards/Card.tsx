@@ -108,6 +108,7 @@ function FrontBody({ card, uid, anim }: { card: CardT; uid: string; anim?: boole
       )
     }
     case 'rhythm':
+    case 'clock':
       return (
         <>
           <Clock art={art} anim={anim} />
@@ -116,6 +117,7 @@ function FrontBody({ card, uid, anim }: { card: CardT; uid: string; anim?: boole
         </>
       )
     case 'top5':
+    case 'top_topics':
       return (
         <>
           {titleEl(80, 0.1)}

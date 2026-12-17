@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import re
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
@@ -11,13 +12,65 @@ from datetime import UTC, date, datetime
 from sqlmodel import Session, delete, select
 
 from app import llm
-from app.models import Chunk, Conversation, Tag, Thread, ThreadEvidence
+from app.models import (
+    SENSITIVE_CATEGORIES,
+    Chunk,
+    ContextDoc,
+    Conversation,
+    Tag,
+    Thread,
+    ThreadEvidence,
+)
 from app.pipeline import prompts
 from app.services import get_settings, longest_streak, tz_of, window_for
 
 MAX_THREADS = 30
 MAX_EVIDENCE = 60
 IGNORED_THEMES = {"everyday questions"}
+BACKGROUND_CHARS = 12000  # total budget for memory and project notes in the merge call
+NOTE_CHARS = 500
+RELATED_NOTES = 2
+_WORD = re.compile(r"[a-z0-9]{4,}")
+
+
+def background(session: Session, private: set[str]) -> list[dict]:
+    """Memory files and projects the person keeps, minus notes in private categories.
+
+    Projects first (they name pursuits), then memories, newest first, within a budget.
+    """
+    docs = session.exec(select(ContextDoc)).all()
+    docs = [d for d in docs if d.sensitivity == "none" or d.sensitivity not in private]
+    docs.sort(key=lambda d: (d.kind != "project", -(d.updated.timestamp() if d.updated else 0)))
+    out, used = [], 0
+    for d in docs:
+        note = " ".join(d.text.split())[:NOTE_CHARS]
+        if used + len(note) > BACKGROUND_CHARS:
+            break
+        used += len(note)
+        out.append({"kind": d.kind, "title": d.title, "note": note})
+    return out
+
+
+def _words(text: str) -> set[str]:
+    return set(_WORD.findall(text.lower()))
+
+
+def related_notes(
+    notes: list[dict], name: str, members: list[str], labels: list[str]
+) -> list[dict]:
+    """The few background notes that share the most words with one storyline."""
+    want = _words(" ".join([name, *members, *labels]))
+    if not want:
+        return []
+    scored = []
+    for n in notes:
+        title_hits = len(want & _words(n["title"]))
+        body_hits = len(want & _words(n["note"]))
+        score = 3 * title_hits + body_hits
+        if title_hits or body_hits >= 3:
+            scored.append((score, n))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [n for _, n in scored[:RELATED_NOTES]]
 
 
 def _tag_rows(session: Session) -> list[tuple[Tag, Conversation]]:
@@ -83,6 +136,8 @@ async def run(
         return {c.started.replace(tzinfo=UTC).astimezone(tz).date() for _, c in items}
 
     ranked = sorted(by_theme, key=lambda k: len(days_of(by_theme[k])), reverse=True)[:150]
+    private = {c for c in SENSITIVE_CATEGORIES if not (settings.sensitivity or {}).get(c)}
+    notes = background(session, private)
     await progress(0, 1)
     groups: list[dict] = []
     if ranked:
@@ -100,7 +155,8 @@ async def run(
                         "examples": sorted({t.label for t, _ in by_theme[k]})[:5],
                     }
                     for k in ranked
-                ]
+                ],
+                "background": notes,
             },
             usage,
             max_tokens=4000,
@@ -153,6 +209,9 @@ async def run(
                     "active_days": len(days),
                     "days_since_last_seen": (end_local - days[-1]).days,
                     "evidence": evidence,
+                    "related_notes": related_notes(
+                        notes, g["name"], g["members"], [t.label for t, _ in items[:40]]
+                    ),
                 },
                 usage,
                 max_tokens=600,

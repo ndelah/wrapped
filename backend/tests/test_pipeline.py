@@ -143,3 +143,121 @@ def test_pdf_export(client):
     assert len(pages) == 4
     w_mm = float(pages[0].mediabox.width) / 72 * 25.4
     assert abs(w_mm - (63 + 2 * 3 + 2 * 9)) < 0.5
+
+
+def test_split_claude_parts_and_unrecognised_files(client, exports, tmp_path):
+    from app.fixtures.synthetic import build_claude_context, write_zip
+
+    projects, memories = build_claude_context(tmp_path)
+    design = tmp_path / "design_chats-000.zip"
+    write_zip(design, {"design_chats/x.json": {}})
+    junk = tmp_path / "holiday.zip"
+    write_zip(junk, {"photo.json": {}})
+    r = client.post(
+        "/api/imports",
+        files=[
+            ("files", (p.name, p.read_bytes(), "application/zip"))
+            for p in (*exports, projects, memories, design, junk)
+        ],
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [b["file_name"] for b in body["imports"]] == [
+        exports[0].name,
+        exports[1].name,
+        "projects-000.zip",
+        "memories-000.zip",
+    ]
+    assert body["imports"][2]["projects"] == 1 and body["imports"][3]["memories"] == 3
+    assert body["skipped"][0]["file"] == "design_chats-000.zip"
+    assert body["errors"][0]["file"] == "holiday.zip"
+    assert "does not recognise" in body["errors"][0]["error"]
+    assert body["stats"]["context"] == {"project": 1, "memory": 3}
+
+    # Only unrecognised files: a clear 422.
+    r = client.post("/api/imports", files=[("files", ("holiday.zip", junk.read_bytes()))])
+    assert r.status_code == 422 and "holiday.zip" in r.json()["detail"]
+
+    # Private memories stay out of the year model while their category is off.
+    from sqlmodel import Session
+
+    from app.db import get_engine
+    from app.pipeline.yearmodel import background, related_notes
+
+    with Session(get_engine()) as s:
+        notes = background(s, private={"relationships_and_sex", "physical_health"})
+        assert [n["title"] for n in notes] == ["Learning Rust", "Marathon training"]
+        assert len(background(s, private=set())) == 4
+    hits = related_notes(notes, "Marathon", ["marathon"], ["training plan"])
+    assert [n["title"] for n in hits] == ["Marathon training"]
+
+
+def test_fun_mode_alongside_goals(client, exports):
+    client.patch(
+        "/api/settings",
+        json={
+            "year": 2026,
+            "timezone": "Europe/Brussels",
+            "model_tag": "demo/x",
+            "model_year": "demo/x",
+            "model_story": "demo/x",
+        },
+    )
+    _upload(client, exports)
+    assert client.patch("/api/settings", json={"mode": "nope"}).status_code == 422
+
+    # Goals set first, then the fun set from the same analysis (story stage only).
+    client.post("/api/pipeline/run", json={})
+    _wait(client)
+    goals = client.get("/api/sets/2026").json()
+    client.patch("/api/settings", json={"mode": "fun"})
+    assert client.post("/api/pipeline/run", json={"from_stage": "story"}).status_code == 200
+    s = _wait(client)
+    story = next(r for r in s["runs"] if r["stage"] == "story")
+    assert story["status"] == "done" and story["mode"] == "fun", story
+
+    fun = client.get("/api/sets/2026", params={"mode": "fun"}).json()
+    types = [c["type"] for c in fun]
+    for t in ("big_numbers", "top_topics", "clock", "superlatives", "archetype", "prediction"):
+        assert t in types, types
+    assert types[-2:] == ["cover", "prediction"]
+    assert all(c["mode"] == "fun" for c in fun)
+    # The goals set is untouched.
+    assert [c["id"] for c in client.get("/api/sets/2026").json()] == [c["id"] for c in goals]
+
+    big = next(c for c in fun if c["type"] == "big_numbers")
+    assert big["back"]["facts"]["words_typed"] > 0
+    top = next(c for c in fun if c["type"] == "top_topics")
+    assert 1 <= len(top["back"]["items"]) <= 5
+
+    # Off-category topics are never named, and their conversations are never quoted.
+    blob = str([c["back"] for c in fun]).lower()
+    assert "rest and balance" not in blob and "career growth" not in blob
+    assert "exhausted" not in blob and "salary" not in blob
+
+    shelf = client.get("/api/sets").json()
+    assert {(e["year"], e["mode"]) for e in shelf} == {(2026, "goals"), (2026, "fun")}
+
+
+def test_fun_helpers():
+    from app.pipeline import fun
+
+    assert fun.question_style(["How do I sort a list?", "Write me a haiku", "why is it red"]) == {
+        "how": 1,
+        "make": 1,
+        "why": 1,
+    }
+    groups = {
+        "rust": [
+            (1, "How do I fix the borrow checker error in my loop?"),
+            (2, "how to fix borrow checker error inside a loop?"),
+            (3, "Fix borrow checker error in loop please?"),
+            (4, "What is a lifetime?"),
+        ]
+    }
+    r = fun.most_rephrased(groups)
+    assert r and r["times"] == 3
+    assert fun.STILL_BROKEN.search("it still doesn't work")
+    assert fun.STILL_BROKEN.search("ça marche toujours pas")
+    assert not fun.STILL_BROKEN.search("this works great")
+    assert fun.top_words(["sourdough sourdough starter", "sourdough"], 1) == [("sourdough", 3)]

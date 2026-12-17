@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type Estimate, type ImportBatch, type Ping, type Providers, type Run, type Settings, type Stats } from '../api'
+import { api, MODES, type Mode, type Estimate, type ImportBatch, type UploadResult, type Ping, type Providers, type Run, type Settings, type Stats } from '../api'
 import { RunDetailsPanel } from './RunDetails'
 
 const STAGES = [
@@ -35,12 +35,21 @@ const CATEGORIES: [string, string, string][] = [
 
 const CURRENT_YEAR = new Date().getFullYear()
 
-const STAGE_NAMES: Record<string, string> = { tag: 'Chunk and tag', year: 'Year model', story: 'Story and cards' }
+const STAGE_NAMES: Record<string, string> = { tag: 'Chunk and tag', year: 'Year model', story: 'Cards' }
 
 const usd = (v: number | null | undefined) =>
   v === null || v === undefined ? 'unknown' : v < 0.01 ? (v === 0 ? '$0' : '< $0.01') : `$${v.toFixed(2)}`
 
-export function Setup({ onDone }: { onDone: (year: number) => void }) {
+function batchSummary(b: ImportBatch): string {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+  const parts: string[] = []
+  if (b.conversations || (!b.projects && !b.memories)) parts.push(n(b.conversations, 'conversation', 'conversations'))
+  if (b.projects) parts.push(n(b.projects, 'project', 'projects'))
+  if (b.memories) parts.push(n(b.memories, 'memory', 'memories'))
+  return parts.join(', ')
+}
+
+export function Setup({ onDone }: { onDone: (year: number, mode: Mode) => void }) {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [providers, setProviders] = useState<Providers | null>(null)
   const [imports, setImports] = useState<ImportBatch[]>([])
@@ -53,6 +62,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
   const [error, setError] = useState<string | null>(null)
   const [pings, setPings] = useState<Record<string, Ping | 'pending'>>({})
   const [drag, setDrag] = useState(false)
+  const [notes, setNotes] = useState<Pick<UploadResult, 'skipped' | 'errors'> | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const wasRunning = useRef(false)
 
@@ -104,7 +114,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
     if (running || !wasRunning.current) return
     wasRunning.current = false
     const story = runs.find((r) => r.stage === 'story')
-    if (story?.status === 'done' && stats) onDone(stats.window.label)
+    if (story?.status === 'done' && stats) onDone(stats.window.label, story.mode ?? 'goals')
   }, [running, runs, stats, onDone])
 
   const save = async (patch: Partial<Settings>) => {
@@ -117,9 +127,17 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
   }
 
   const upload = async (files: File[]) => {
+    setNotes(null)
     const zips = files.filter((f) => f.name.toLowerCase().endsWith('.zip'))
-    if (!zips.length) return setError('Drop the .zip files you got from Claude or ChatGPT.')
+    const notZip = files
+      .filter((f) => !f.name.toLowerCase().endsWith('.zip'))
+      .map((f) => ({ file: f.name, error: 'Not a zip file. Drop the zips exactly as Claude or ChatGPT sent them.' }))
+    if (!zips.length) {
+      setNotes({ skipped: [], errors: notZip })
+      return
+    }
     const r = await guard('upload', () => api.upload(zips))
+    setNotes({ skipped: r?.skipped ?? [], errors: [...notZip, ...(r?.errors ?? [])] })
     if (r) {
       setStats(r.stats)
       setEstimate(null)
@@ -170,8 +188,25 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
           <span className="muted small">or click to choose files. Re-importing a newer export updates what is already here.</span>
           <input ref={fileRef} type="file" accept=".zip" multiple hidden onChange={(e) => upload(Array.from(e.target.files ?? []))} />
         </div>
+        {notes && (notes.errors.length > 0 || notes.skipped.length > 0) && (
+          <ul className="upload-notes">
+            {notes.errors.map((e) => (
+              <li key={`e-${e.file}`} className="error">
+                <b>{e.file}</b> was not imported. {e.error}
+              </li>
+            ))}
+            {notes.skipped.map((s) => (
+              <li key={`s-${s.file}`} className="muted small">
+                <b>{s.file}</b> skipped. {s.reason}
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="muted small">
-          Claude: Settings, Privacy, Export data. ChatGPT: Settings, Data controls, Export. Both arrive by email as a zip.
+          Claude: Settings, Privacy, Export data. It now sends several zips: drop every conversations-*.zip part,
+          plus projects-*.zip and memories-*.zip so the year model knows your goals. You can select all of them at once;
+          parts Wrapped does not use are skipped. Older single-zip Claude exports still work. ChatGPT: Settings, Data
+          controls, Export.
         </p>
         <div className="row-actions">
           <button
@@ -210,8 +245,8 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
                 <tr key={b.id}>
                   <td className="cap">{b.source}</td>
                   <td>{b.file_name}</td>
-                  <td className="num">{b.conversations} conversations</td>
-                  <td className="num muted">{b.new_conversations} new</td>
+                  <td className="num">{batchSummary(b)}</td>
+                  <td className="num muted">{b.conversations > 0 ? `${b.new_conversations} new` : ''}</td>
                 </tr>
               ))}
             </tbody>
@@ -323,6 +358,15 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
 
       <section className="panel">
         <h2>5 · Run</h2>
+        <div className="mode-pick" role="radiogroup" aria-label="Which set">
+          {MODES.map((m) => (
+            <button key={m.id} role="radio" aria-checked={settings.mode === m.id} className={`mode-option ${settings.mode === m.id ? 'on' : ''}`} disabled={running} onClick={() => save({ mode: m.id })}>
+              <b>{m.name}</b>
+              <span>{m.blurb}</span>
+            </button>
+          ))}
+        </div>
+        <p className="muted small">Both sets share the same analysis, so once one is made the other only costs the card writing. Each is kept on your shelf.</p>
         <div className="row-actions">
           <button className="ghost" disabled={!!busy || running || !stats?.conversations} onClick={async () => setEstimate((await guard('estimate', () => api.estimate())) ?? null)}>
             {busy === 'estimate' ? 'Estimating…' : 'Estimate cost'}
@@ -335,7 +379,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
                 await pollStatus()
               }}
             >
-              Make my cards
+              Make my {settings.mode === 'fun' ? 'fun' : 'goals'} set
             </button>
           ) : (
             <button className="danger" onClick={() => api.cancel().then(pollStatus)}>
@@ -344,7 +388,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
           )}
           {!running && latest.year?.status === 'done' && (
             <button className="ghost" onClick={async () => { await guard('run', () => api.run('story')); await pollStatus() }}>
-              Rewrite cards only
+              {settings.mode === 'fun' ? 'Write the fun set only' : 'Write the goals set only'}
             </button>
           )}
         </div>
@@ -391,7 +435,7 @@ export function Setup({ onDone }: { onDone: (year: number) => void }) {
           return (
             <div key={stage} className="progress">
               <div className="progress-head">
-                <span>{STAGE_NAMES[stage]}</span>
+                <span>{STAGE_NAMES[stage]}{stage === 'story' && r.mode ? ` · ${r.mode === 'fun' ? 'fun set' : 'goals set'}` : ''}</span>
                 <span className={r.status === 'failed' ? 'error' : 'muted'}>
                   {r.status === 'running' ? `${r.done}/${r.total}` : r.status} · {usd(r.cost)}
                 </span>

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { api, type ShelfEntry } from '../api'
+import { api, type Mode, type ShelfEntry } from '../api'
 import { CardFront } from '../cards/Card'
 import { useDesign } from '../design'
 
-export function Shelf({ onOpen, onSetup }: { onOpen: (year: number) => void; onSetup: () => void }) {
+export function Shelf({ onOpen, onSetup }: { onOpen: (year: number, mode: Mode) => void; onSetup: () => void }) {
   const [sets, setSets] = useState<ShelfEntry[] | null>(null)
   const design = useDesign()
   const [error, setError] = useState<string | null>(null)
@@ -17,7 +17,7 @@ export function Shelf({ onOpen, onSetup }: { onOpen: (year: number) => void; onS
       <header className="pagehead">
         <p className="eyebrow">Shelf</p>
         <h1>Your sets</h1>
-        <p className="lede">One set per year. They collect over time.</p>
+        <p className="lede">One goals set and one fun set per year. They collect over time.</p>
       </header>
       {error && <p className="error">{error}</p>}
       {sets && sets.length === 0 && (
@@ -28,10 +28,10 @@ export function Shelf({ onOpen, onSetup }: { onOpen: (year: number) => void; onS
       )}
       <div className="shelf">
         {sets?.map((s) => (
-          <button key={s.year} className="shelf-item" onClick={() => onOpen(s.year)}>
+          <button key={`${s.year}-${s.mode}`} className="shelf-item" onClick={() => onOpen(s.year, s.mode)}>
             {s.cover ? <CardFront card={s.cover} design={design} /> : <div className="placeholder">{s.year}</div>}
             <span>
-              <b>{s.year}</b> · {s.cards} cards
+              <b>{s.year}</b> · {s.mode === 'fun' ? 'Fun' : 'Goals'} · {s.cards} cards
             </span>
           </button>
         ))}
