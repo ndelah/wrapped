@@ -31,7 +31,8 @@ COPY --from=web /web/dist /app/static
 ENV PATH="/app/.venv/bin:$PATH" \
     WRAPPED_DATA_DIR=/data \
     WRAPPED_STATIC_DIR=/app/static \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    LITELLM_LOCAL_MODEL_COST_MAP=True
 USER wrapped
 VOLUME ["/data"]
 EXPOSE 8000
